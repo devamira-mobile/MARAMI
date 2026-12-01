@@ -1519,7 +1519,7 @@ async function profileExists(){
 
 </script>
 <script type="text/x-marami-deferred">
-// ===== MARAMI Cloud Sync layer (Firebase Firestore) =====
+// ===== MARAMI Cloud Sync layer (Firebase Firestore) – GEN 4.2.2 (merge, save confirmation, per-record status) =====
 // The app keeps working on localStorage exactly as before. This layer watches the
 // app's saves, uploads every changed record as its own document, and merges records
 // changed on other devices back into the app. Offline edits stay "dirty" and are
@@ -1602,7 +1602,7 @@ function itemKey(col,x){const k=ARRAY_KEY[col];if(k&&x[k]!=null&&x[k]!=='')retur
 const fileHashCache=new Map();
 function collect(){
   const recs=new Map(),keep=new Set();collect.assigned=false;tooBig.clear();
-  const add=(col,key,val)=>{const json=JSON.stringify(val),id=docId(col,key),h=hash(json);recs.set(id,{col,key:String(key),json,hash:h});
+  const add=(col,key,val)=>{const json=JSON.stringify(val),id=docId(col,key),h=hash(json);recs.set(id,{col,key:String(key),json,hash:h});track(id,json,h);
     if(!state.meta||!state.meta[id]||state.shadow[id]!==h)cacheMeta(id,metaOf(col,key,val))};
   Object.keys(db).forEach(k=>{
     const v=db[k];
@@ -1628,10 +1628,41 @@ function collect(){
     (g2State.requests||[]).forEach(x=>add('g2Requests',itemKey('g2Requests',x),x));
     (g2State.audit||[]).forEach(x=>{if(!x._sid){x._sid=newSid();collect.assigned=true}add('g2Audit','s:'+x._sid,x)});
   }
+  if(state.pend)for(const id in state.pend)if(!recs.has(id)){delete state.pend[id];trackDirty=true}
   if(collect.assigned){writeLocal(true,false,true);saveState()}
+  else if(trackDirty){trackDirty=false;saveState()}
   return {recs,keep};
 }
 const tooBig=new Set();
+// GEN 4.2.2: what this device last knew from the cloud, per record. For a record edited on this device, the cloud version
+// the edit started from ("base") and the time of the edit are kept (in the device store, so also across reloads and
+// offline restarts). When another device changed the same record meanwhile, the two are merged field by field
+// (mergeRecord) instead of one whole record silently replacing the other.
+const cleanJson=new Map();let trackDirty=false;
+function track(id,json,h){
+  if(state.shadow[id]===h){cleanJson.set(id,json);if(state.pend&&state.pend[id]){delete state.pend[id];trackDirty=true}return}
+  state.pend=state.pend||{};const p=state.pend[id];
+  if(!p){state.pend[id]={base:cleanJson.has(id)?cleanJson.get(id):null,at:Date.now(),h};trackDirty=true}
+  else if(p.h!==h){p.h=h;p.at=Date.now();trackDirty=true}
+}
+const jeq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+// three-way merge of one record: a field changed on one side only keeps that change; a field changed differently on
+// both sides takes the NEWER change (this device's edit time vs. the cloud's server time). Returns null if not mergeable.
+function mergeRecord(baseJson,localJson,serverJson,localAt,serverTs){
+  let b=null,l,sv;try{l=JSON.parse(localJson);sv=JSON.parse(serverJson)}catch(e){return null}
+  try{b=baseJson!=null?JSON.parse(baseJson):null}catch(e){b=null}
+  const obj=x=>x&&typeof x==='object'&&!Array.isArray(x);
+  if(!obj(l)||!obj(sv)||(b!=null&&!obj(b)))return null;
+  const serverNewer=!(localAt&&serverTs&&localAt>serverTs);
+  const out={},fields=[];
+  const keys=[...Object.keys(sv),...Object.keys(l).filter(k=>!(k in sv))];
+  keys.forEach(k=>{const lv=l[k],svv=sv[k];
+    if(jeq(lv,svv)){if(lv!==undefined)out[k]=lv;return}
+    const bv=b?b[k]:undefined,lc=!b||!jeq(lv,bv),sc=!b||!jeq(svv,bv);
+    let v;if(lc&&!sc)v=lv;else if(sc&&!lc)v=svv;else{fields.push(k);v=serverNewer?svv:lv}
+    if(v!==undefined)out[k]=v});
+  return {val:out,fields,serverNewer};
+}
 
 function writeLocal(dbChanged,plansChanged,g2Changed){
   try{
@@ -1649,6 +1680,11 @@ function scan(){
   recs.forEach((r,id)=>{if(state.shadow[id]!==r.hash&&inflight[id]!==r.hash)out.push({id,col:r.col,key:r.key,json:r.json??r.build(),deleted:false,hash:r.hash})});
   Object.keys(state.shadow).forEach(id=>{if(!recs.has(id)&&!keep.has(id)&&inflight[id]!=='DEL'){const i=id.indexOf('~');out.push({id,col:id.slice(0,i),key:decodeURIComponent(id.slice(i+1)),json:'',deleted:true,hash:'DEL'})}});
   pendingCount=countPending(recs,keep);
+  // GEN 4.2.2: some changes are made in memory after the app's own save (e.g. the audit entry of an edit). They are
+  // written to the device whenever the set of unsent records changes, so a reload or a closed tab (also offline)
+  // never loses them.
+  const sig=out.map(d=>d.id+':'+d.hash).join('|');
+  if(sig!==lastLocalSig&&bootFinished&&!purging){lastLocalSig=sig;if(sig)writeLocal(true,true,true)}
   // online preview (read-only): every change stays on this device, nothing is ever sent to the cloud
   if(PREVIEW_READONLY){updateStatus();return}
   // GEN 4.1.1: no upload before this page has applied the server's current data – a device never sends its older
@@ -1669,17 +1705,33 @@ function scan(){
     chunk.forEach(d=>inflight[d.id]=d.hash);
     // safety net: an upload that is never confirmed is sent again after 60 s (same id, same content)
     setTimeout(()=>{let again=false;chunk.forEach(d=>{if(inflight[d.id]===d.hash&&state.shadow[d.id]!==d.hash){delete inflight[d.id];again=true}});if(again)schedule(100)},60000);
-    checkServer(chunk).then(()=>backend.push(chunk,state.deviceId)).then(()=>{
+    pushChunk(chunk).then(()=>{
       chunk.forEach(d=>{if(inflight[d.id]===d.hash)delete inflight[d.id];if(d.deleted)delete state.shadow[d.id];else state.shadow[d.id]=d.hash});
       saveState();lastError='';lastSyncAt=new Date();schedule(50);
     }).catch(err=>{
       if(err&&err.code==='permission-denied'){resolveDenied(chunk);return}
       chunk.forEach(d=>{if(inflight[d.id]===d.hash)delete inflight[d.id]});
       if(err&&err.code==='precheck-unreachable'){updateStatus();schedule(5000);return}   // kept on this device; retried
+      if(err&&err.code==='merged-before-upload'){updateStatus();schedule(100);return}     // merged result is uploaded next
       lastError=String(err&&err.message||err);console.error('MARAMI sync upload failed',err);updateStatus();schedule(5000);
     });
   }
   updateStatus();
+}
+// GEN 4.2.2: an edit of a record this device already knew is written in ONE Firestore transaction that first reads the
+// cloud copy: if another device wrote it after the version this edit started from, nothing is written, the newer cloud
+// version is merged in field by field (mergeRecord) and the merged record is uploaded next. Two devices saving the same
+// record at the same moment can therefore never silently replace each other's change (the earlier read-then-write
+// check below could be overtaken between its read and its write). Offline / server unreachable: the edit stays pending
+// on this device. New records, append-only logs, files and the engine's commits are written as before.
+function pushChunk(chunk){
+  const ej=window.MaramiSync&&window.MaramiSync.engineJob;
+  const list=ej?[]:chunk.filter(d=>!d.deleted&&state.shadow[d.id]!==undefined&&!SERVER_AUTHORITATIVE.has(d.col)&&d.col!=='files');
+  if(!list.length||list.length>100||!backend.pushChecked)return checkServer(chunk).then(()=>backend.push(chunk,state.deviceId));
+  return backend.pushChecked(chunk,state.deviceId,list.map(d=>({id:d.id,expect:state.shadow[d.id],mine:d.hash}))).catch(err=>{
+    if(err&&err.code==='stale'){applyRemote(err.stale,false);throw Object.assign(new Error('merged with the newer cloud version'),{code:'merged-before-upload'})}
+    if(err&&/unavailable|deadline-exceeded/.test(String(err.code||'')))throw Object.assign(new Error('server unreachable'),{code:'precheck-unreachable'});
+    throw err});
 }
 // GEN 4.2 (T24): before an edit of a record this device already knew is sent, the server's current version is read. If
 // another device changed it meanwhile (e.g. while this device could not reach the server), that version is recorded as a
@@ -1691,10 +1743,12 @@ async function checkServer(chunk){
   if(window.MaramiSync&&window.MaramiSync.engineJob)return;
   const list=chunk.filter(d=>!d.deleted&&state.shadow[d.id]!==undefined&&!SERVER_AUTHORITATIVE.has(d.col)&&d.col!=='files');
   if(!list.length||list.length>100||!backend||!backend.readServer)return;
-  let unreachable=false;
+  let unreachable=false;const stale=[];
   await Promise.all(list.map(async d=>{let sv=null;try{sv=await backend.readServer(d.id)}catch(e){unreachable=true;return}
-    if(!sv||sv.deleted||!sv.json)return;const h=hash(sv.json);if(h!==state.shadow[d.id]&&h!==d.hash)recordConflict(sv,{hash:d.hash})}));
+    if(!sv||sv.deleted||!sv.json)return;const h=hash(sv.json);if(h!==state.shadow[d.id]&&h!==d.hash)stale.push(sv)}));
   if(unreachable)throw Object.assign(new Error('server unreachable'),{code:'precheck-unreachable'});
+  // GEN 4.2.2: the cloud has a newer version than the one this edit started from: merge it in, then upload the result
+  if(stale.length){applyRemote(stale,false);throw Object.assign(new Error('merged with the newer cloud version'),{code:'merged-before-upload'})}
 }
 // GEN 4: the security rules refused a batch. Retry document by document; for every document that is
 // refused, put back the server's version on this device (or remove a record the user may not create),
@@ -1729,13 +1783,17 @@ async function resolveDenied(chunk){
   lastSyncAt=new Date();updateStatus();schedule(100);
 }
 let pendingCount=0;
-function countPending(recs,keep){let n=0;recs.forEach((r,id)=>{if(state.shadow[id]!==r.hash)n++});Object.keys(state.shadow).forEach(id=>{if(!recs.has(id)&&!keep.has(id))n++});return n}
+let pendingIds=new Set(),lastLocalSig='';
+window.addEventListener('pagehide',()=>{try{if(bootFinished&&!purging)writeLocal(true,true,true)}catch(e){}});
+// right after a user's save has finished (same task): what the app added in memory after writing (audit entry) is written too
+let persistQueued=false;function persistSoon(){if(persistQueued)return;persistQueued=true;setTimeout(()=>{persistQueued=false;try{if(bootFinished&&!purging)writeLocal(true,true,true)}catch(e){}},0)}
+function countPending(recs,keep){const ids=new Set();recs.forEach((r,id)=>{if(state.shadow[id]!==r.hash)ids.add(id)});Object.keys(state.shadow).forEach(id=>{if(!recs.has(id)&&!keep.has(id))ids.add(id)});pendingIds=ids;return ids.size}
 function schedule(ms){if(scanTimer)clearTimeout(scanTimer);scanTimer=setTimeout(scan,ms==null?400:ms)}
 
 // Every save in the app goes through localStorage.setItem: watch it.
 Storage.prototype.setItem=function(k,v){
   if(this===localStorage&&WATCHED.has(k)&&purging)return;   // nothing may write old data back during a purge
-  origSet.call(this,k,v);if(this===localStorage&&WATCHED.has(k))schedule()};
+  origSet.call(this,k,v);if(this===localStorage&&WATCHED.has(k)){schedule();if(Date.now()-lastUserAct<2500){saveNotice();persistSoon()}}};
 
 // ---------- apply changes from other devices ----------
 function findIdx(arr,col,key){
@@ -1769,14 +1827,20 @@ function applyRemote(changes,force){
     const locallyDirty=local?state.shadow[id]!==local.hash:(id in state.shadow);
     // our newer local edit wins; it will be uploaded. A deletion we already knew about
     // (not in shadow) must not remove a record that was re-created here (e.g. after a reset).
+    let merged=null;
     if(!force&&locallyDirty&&(state.shadow[id]!==undefined||ch.deleted)){
-      // conflict: another device changed this record while this device had an unsent change. This device's change is
-      // kept (last change wins) and the cloud version it replaces is recorded so it can be reviewed / restored.
-      if(!ch.deleted&&incomingHash&&incomingHash!==state.shadow[id]&&local&&incomingHash!==local.hash)recordConflict(ch,local);
-      return}
-    let val=null;try{val=ch.deleted?null:JSON.parse(ch.json)}catch(e){return}
+      // GEN 4.2.2: another device changed this record while this device had an unsent change. The two versions are
+      // merged field by field (a field changed on both sides takes the newer change; the other value is recorded so it
+      // can be restored on System Health). The merged record is saved here and uploaded. Deletions: this edit is kept.
+      if(!ch.deleted&&incomingHash&&incomingHash!==state.shadow[id]&&local&&incomingHash!==local.hash){
+        if(ch.col!=='files'&&!SERVER_AUTHORITATIVE.has(ch.col)&&local.json!=null){const p=state.pend&&state.pend[id];merged=mergeRecord(p?p.base:null,local.json,ch.json,p?p.at:0,ch.srvTs||ch.ts||0)}
+        if(!merged){recordConflict(ch,local);return}
+      }else return}
+    let val=null;try{val=ch.deleted?null:(merged?merged.val:JSON.parse(ch.json))}catch(e){return}
     let applied=incomingHash;
-    if(val&&typeof val==='object'&&ch.meta){let copied=false;META_FIELDS.forEach(f=>{if(ch.meta[f]!=null&&val[f]!==ch.meta[f]){val[f]=ch.meta[f];copied=true}});
+    if(merged){const p=state.pend&&state.pend[id];if(p){p.base=ch.json;p.h=hash(JSON.stringify(val))}trackDirty=true;
+      if(merged.fields.length)mergeReports.push({ch,localJson:local.json,merged})}
+    if(!merged&&val&&typeof val==='object'&&ch.meta){let copied=false;META_FIELDS.forEach(f=>{if(ch.meta[f]!=null&&val[f]!==ch.meta[f]){val[f]=ch.meta[f];copied=true}});
       // the copy is what the cloud already says: mark the record as synced as stored (receiving data never causes an upload)
       if(copied)applied=hash(JSON.stringify(val))}
     const col=ch.col;
@@ -1815,8 +1879,25 @@ function applyRemote(changes,force){
     }
   });
   if(typeof g2State!=='undefined'&&g2C){(g2State.requests||[]).sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));(g2State.audit||[]).sort((a,b)=>String(b.at||'').localeCompare(String(a.at||'')))}
+  mergeReports.splice(0).forEach(reportMerge);
   writeLocal(dbC,plC,g2C);saveState();lastSyncAt=new Date();
+  try{collect()}catch(e){}   // what is now known from the cloud becomes the base of the next local edit
   if(dbC||plC||g2C)refreshUI({repsC,chosenC,plC,g2C});
+}
+const mergeReports=[];
+// a field changed differently on two devices: the version that lost is kept in the error log (restorable on System
+// Health) and the user is told – never silent
+function reportMerge({ch,localJson,merged}){
+  try{const loser=merged.serverNewer?localJson:ch.json;const side=merged.serverNewer?'السحابة (الأحدث)':'هذا الجهاز (الأحدث)';
+    const e={id:'ERR-SYNC-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,6),at:new Date().toISOString(),where:'sync-conflict',
+      msg:(ch.col+' '+ch.key+': '+'تم دمج تعديلين من جهازين؛ الحقول المتعارضة ('+merged.fields.join('، ')+') أُخذت من '+side+' – النسخة الأخرى محفوظة هنا').slice(0,300),
+      col:ch.col,key:ch.key,cloud:String(loser||'').slice(0,4000),fields:merged.fields,by:(currentUser&&currentUser.email)||'',device:state.deviceId};
+    conflicts.unshift(e);if(conflicts.length>50)conflicts.length=50;
+    if(typeof db!=='undefined'&&db){db.errorLog=Array.isArray(db.errorLog)?db.errorLog:[];db.errorLog.push(e)}
+    try{window.dispatchEvent(new CustomEvent('marami:conflict',{detail:{col:ch.col,key:ch.key,fields:merged.fields}}))}catch(x){}
+    showNotice(tr('⚠ '+recLabel(ch.col,ch.key)+' اتعدّل على جهاز تاني في نفس الوقت. تم دمج التعديلات؛ الحقول ('+merged.fields.join('، ')+') اتاخدت من '+side+'. النسخة التانية محفوظة في صحة النظام.',
+      '⚠ '+recLabel(ch.col,ch.key)+' was changed on another device at the same time. Changes were merged; fields ('+merged.fields.join(', ')+') were taken from the '+(merged.serverNewer?'cloud (newer)':'this device (newer)')+'. The other version is kept in System Health.'),'bad',12000);
+  }catch(x){}
 }
 
 // Re-draw screens, but never while the user is typing in a field.
@@ -1837,6 +1918,7 @@ function refreshUI(f){
 
 // ---------- status UI ----------
 function updateStatus(){
+  uiTickSoon();
   const el=document.getElementById('cloudSyncStatus');if(!el)return;
   if(PREVIEW_READONLY){el.textContent='☁ نسخة معاينة: قراءة من السحابة فقط – التعديلات تبقى على هذا الجهاز'+(pendingCount?' ('+pendingCount+')':'');el.className='tag cloud-sync wait';return}
   if(frozen){el.textContent='☁ صيانة: قاعدة البيانات قيد التحديث – لا يتم رفع أي تعديل الآن';el.className='tag cloud-sync bad';return}
@@ -1854,18 +1936,78 @@ function updateStatus(){
   el.textContent=txt;el.className='tag cloud-sync '+cls;
   el.title=(lastError?'آخر خطأ: '+lastError+'\n':'')+(tooBig.size?'ملفات أكبر من الحد ولن تُرفع: '+[...tooBig].join('، ')+'\n':'')+(lastSyncAt?'آخر مزامنة: '+lastSyncAt.toLocaleString('en-GB'):'');
   const d=document.getElementById('cloudSyncDetail');
-  if(d)d.innerHTML=[['الحالة',txt.replace('☁ ','')],['تعديلات بانتظار الرفع',pendingCount],['معرّف الجهاز',state.deviceId],['آخر مزامنة',lastSyncAt?lastSyncAt.toLocaleString('en-GB'):'—'],['الخادم',backend?backend.name:'—']].map(x=>`<div class="card"><div class="mut">${x[0]}</div><div class="val" style="font-size:15px">${esc(x[1])}</div></div>`).join('')+(lastError?`<div class="notice" style="grid-column:1/-1">آخر خطأ: ${esc(lastError)}</div>`:'')+(tooBig.size?`<div class="notice" style="grid-column:1/-1">ملفات كبيرة (أكبر من 650 كيلوبايت تقريبًا) محفوظة على هذا الجهاز فقط: ${esc([...tooBig].join('، '))}</div>`:'');
+  const pl=[...pendingIds].slice(0,30).map(id=>{const i=id.indexOf('~');return recLabel(id.slice(0,i),decodeURIComponent(id.slice(i+1)))});
+  if(d)d.innerHTML=(pendingIds.size?`<div class="notice" style="grid-column:1/-1"><b>${esc(tr('تعديلات محفوظة على الجهاز وبانتظار الرفع','Changes saved on this device, waiting for upload'))} (${pendingIds.size}):</b><br>${pl.map(esc).join('<br>')}${pendingIds.size>30?'<br>…':''}</div>`:`<div class="notice" style="grid-column:1/-1">${esc(tr('كل التعديلات اترفعت للسحابة ✓','All changes are uploaded to the cloud ✓'))}</div>`)+[['الحالة',txt.replace('☁ ','')],['تعديلات بانتظار الرفع',pendingCount],['معرّف الجهاز',state.deviceId],['آخر مزامنة',lastSyncAt?lastSyncAt.toLocaleString('en-GB'):'—'],['الخادم',backend?backend.name:'—']].map(x=>`<div class="card"><div class="mut">${x[0]}</div><div class="val" style="font-size:15px">${esc(x[1])}</div></div>`).join('')+(lastError?`<div class="notice" style="grid-column:1/-1">آخر خطأ: ${esc(lastError)}</div>`:'')+(tooBig.size?`<div class="notice" style="grid-column:1/-1">ملفات كبيرة (أكبر من 650 كيلوبايت تقريبًا) محفوظة على هذا الجهاز فقط: ${esc([...tooBig].join('، '))}</div>`:'');
 }
 function mountUI(){
   const st=document.createElement('style');
-  st.textContent='.cloud-sync.ok{background:#e1f5e9;color:#12643b}.cloud-sync.wait{background:#fff2d7;color:#8a5a00}.cloud-sync.bad{background:#fde7e7;color:#9c2525}';
+  st.textContent='.cloud-sync.ok{background:#e1f5e9;color:#12643b}.cloud-sync.wait{background:#fff2d7;color:#8a5a00}.cloud-sync.bad{background:#fde7e7;color:#9c2525}'+
+    '#syncNotice{white-space:pre-line;max-height:60vh;overflow:auto;position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:99999;max-width:min(560px,92vw);padding:12px 16px;border-radius:10px;font:bold 14px Tahoma,Arial;line-height:1.6;box-shadow:0 6px 22px #0004;text-align:center;display:none}'+
+    '#syncNotice.ok{background:#e1f5e9;color:#12643b;border:1px solid #9bd3b2}#syncNotice.wait{background:#fff2d7;color:#7a4f00;border:1px solid #f0cf8a}#syncNotice.bad{background:#fde7e7;color:#8f1f1f;border:1px solid #f1a9a9}';
   document.head.appendChild(st);
   const s=document.getElementById('saved');
   if(s){const el=document.createElement('span');el.id='cloudSyncStatus';el.className='tag cloud-sync wait';s.insertAdjacentElement('afterend',el)}
   const wrap=document.querySelector('#sync .wrap');
-  if(wrap){const card=document.createElement('div');card.className='card';card.innerHTML='<h2>المزامنة السحابية (Firebase)</h2><div class="notice">أي تعديل يتحفظ على الجهاز أولًا، ويترفع للسحابة فورًا لو فيه إنترنت، أو أول ما النت يرجع. التعديلات من الأجهزة التانية بتوصل لوحدها. لو جهازين عدّلوا نفس السجل: آخر تعديل يكسب.</div><div class="grid" id="cloudSyncDetail"></div><div class="row"><button class="btn" id="cloudSyncNow">مزامنة الآن</button><button class="btn del" id="cloudResetAll">إعادة ضبط كل البيانات لكل الأجهزة</button></div>';wrap.insertBefore(card,wrap.firstChild);card.querySelector('#cloudSyncNow').onclick=()=>{lastError='';scan()};card.querySelector('#cloudResetAll').onclick=resetAll}
+  if(wrap){const card=document.createElement('div');card.className='card';card.innerHTML='<h2>المزامنة السحابية (Firebase)</h2><div class="notice">أي تعديل يتحفظ على الجهاز أولًا، ويترفع للسحابة فورًا لو فيه إنترنت، أو أول ما النت يرجع. التعديلات من الأجهزة التانية بتوصل لوحدها. لو جهازين عدّلوا نفس السجل: التعديلات بتتدمج حقل بحقل؛ ولو نفس الحقل اتعدّل على الجهازين ياخد التعديل الأحدث، والنسخة التانية بتتحفظ في صحة النظام ويظهر تنبيه.</div><div class="grid" id="cloudSyncDetail"></div><div class="row"><button class="btn" id="cloudSyncNow">مزامنة الآن</button><button class="btn del" id="cloudResetAll">إعادة ضبط كل البيانات لكل الأجهزة</button></div>';wrap.insertBefore(card,wrap.firstChild);card.querySelector('#cloudSyncNow').onclick=()=>{lastError='';scan()};card.querySelector('#cloudResetAll').onclick=resetAll}
+  const n=document.createElement('div');n.id='syncNotice';n.setAttribute('role','status');n.setAttribute('aria-live','polite');n.onclick=()=>{n.style.display='none';notice=null};document.body.appendChild(n);
   updateStatus();
 }
+// ---------- GEN 4.2.2: save confirmation, per-record sync badge, repeated-save guard ----------
+const tr=(ar,en)=>{try{return window.G4&&G4.lang&&G4.lang()==='en'?en:ar}catch(e){return ar}};
+function recLabel(col,key){
+  try{if(col==='db.customers'){const c=(db.customers||[]).find(x=>String(x.code)===String(key));return tr('العميل ','Customer ')+(c?c.name+' ('+key+')':key)}}catch(e){}
+  const names={'db.sales':['فاتورة','Invoice'],'db.collections':['تحصيل','Collection'],'db.visits':['زيارة','Visit'],'db.reps':['مندوب','Rep'],'visitPlans':['خطة زيارات','Visit plan'],'db.auditLog':['سجل تدقيق','Audit entry'],'db.errorLog':['سجل أخطاء','Error log entry']};
+  const n=names[col];return (n?tr(n[0],n[1]):col)+' '+String(key).replace(/^s:/,'');
+}
+let lastUserAct=0,notice=null,uiTimer=null;
+['click','submit','change','keydown'].forEach(t=>document.addEventListener(t,()=>{lastUserAct=Date.now()},true));
+function showNotice(text,cls,ms){const n=document.getElementById('syncNotice');if(!n)return;
+  // several warnings at once (e.g. merges after reconnecting) are listed together, not replaced
+  if(cls==='bad'&&notice&&notice.fixed&&n.className==='bad'&&n.style.display==='block'&&n.textContent.indexOf(text)<0)text=n.textContent+'\n'+text;
+  notice={fixed:true,until:Date.now()+(ms||5000)};n.textContent=text;n.className=cls;n.style.display='block';
+  setTimeout(()=>{if(notice&&notice.fixed&&Date.now()>=notice.until){n.style.display='none';notice=null}},(ms||5000)+50)}
+// a save started by the user: "saved on this device" first, then "synced" once the cloud confirmed it (or the offline text)
+function saveNotice(){if(notice&&notice.fixed&&notice.until-Date.now()>4000&&/bad/.test((document.getElementById('syncNotice')||{}).className||''))return;notice={fixed:false,at:Date.now(),done:0};uiTickSoon()}
+function uiTickSoon(){if(uiTimer)return;uiTimer=setTimeout(()=>{uiTimer=null;try{noticeTick();recBadge()}catch(e){}},30)}
+function isOff(){return !online||offlineMode||!backend||!ready}
+function noticeTick(){
+  const n=document.getElementById('syncNotice');if(!n||!notice||notice.fixed)return;
+  const now=Date.now();let txt,cls,end=false;
+  if(lastError&&online&&!offlineMode){txt=tr('✓ اتحفظ على الجهاز. ⚠ الرفع للسحابة متأخر – هيتعاد تلقائيًا ('+pendingCount+' تعديل بانتظار الرفع)','✓ Saved on this device. ⚠ Upload delayed – it will retry automatically ('+pendingCount+' pending)');cls='wait';end=now-notice.at>15000}
+  else if(isOff()){txt=tr('✓ اتحفظ على الجهاز (أوفلاين). هيترفع للسحابة تلقائيًا أول ما النت يرجع'+(pendingCount?' – '+pendingCount+' تعديل بانتظار الرفع':''),'✓ Saved on this device (offline). It will upload automatically when the connection returns'+(pendingCount?' – '+pendingCount+' pending':''));cls='wait';end=now-notice.at>7000}
+  else if(pendingCount||!bootSynced){txt=tr('✓ اتحفظ على الجهاز… جارٍ الرفع للسحابة','✓ Saved on this device… uploading to the cloud');cls='wait';end=now-notice.at>20000}
+  else{txt=tr('✓ تم الحفظ والمزامنة مع السحابة','✓ Saved and synced with the cloud');cls='ok';if(!notice.done)notice.done=now;end=now-notice.done>3500}
+  n.textContent=txt;n.className=cls;n.style.display=end?'none':'block';
+  if(end)notice=null;else setTimeout(uiTickSoon,500);
+}
+// customer screen: does the open customer have changes not yet in the cloud?
+function recBadge(){
+  if(typeof chosen==='undefined'||!chosen)return;const row=document.querySelector('#detail .customer-save-row');if(!row)return;
+  let b=row.querySelector('#cloudRecBadge');if(!b){b=document.createElement('span');b.id='cloudRecBadge';row.appendChild(b)}
+  const p=pendingIds.has(docId('db.customers',chosen));
+  const t=p?(isOff()?tr('⏳ التعديل محفوظ على الجهاز – هيترفع أول ما النت يرجع','⏳ Saved on this device – uploads when online'):tr('⏳ التعديل محفوظ على الجهاز – جارٍ رفعه للسحابة','⏳ Saved on this device – uploading')):tr('✓ بيانات العميل متزامنة مع السحابة','✓ Customer data synced with the cloud');
+  if(b.textContent!==t){b.textContent=t;b.className='tag cloud-sync '+(p?'wait':'ok')}
+}
+setInterval(recBadge,1500);
+// the open customer form has no change compared with the saved customer
+function customerUnchanged(){
+  try{const c=typeof C==='function'&&typeof chosen!=='undefined'&&chosen?C(chosen):null;if(!c)return false;
+    const g=k=>{const el=document.getElementById('f-'+k);return el?el.value:null};
+    for(const k of ['location','phone','discount','creditLimit','branches','paymentMethod','paymentType','accountantPhone','customerPhone','supplyType','items','status','notes','customerType','visitDays']){const v=g(k);if(v!==null&&v!==String(c[k]??''))return false}
+    const nm=g('name');if(nm!==null&&(nm.trim()||c.name)!==c.name)return false;
+    const r=g('repCode');if(r!==null&&String(r)!==String(c.repCode))return false;
+    return true}catch(e){return false}
+}
+const lastSaveTap=new Map();   // by action (a save re-draws the form, so the button element changes)
+// repeated taps on a save button within 1.2 s are ignored (one save, one audit entry); a customer save without
+// any change is not recorded again
+document.addEventListener('click',e=>{
+  const b=e.target&&e.target.closest?e.target.closest('button,input[type=submit]'):null;if(!b)return;
+  const oc=b.getAttribute('onclick')||'';if(!/save|حفظ/i.test(oc+' '+(b.textContent||b.value||'')))return;
+  const now=Date.now(),sk=oc||(b.textContent||b.value||'').trim();if(now-(lastSaveTap.get(sk)||0)<1200){e.preventDefault();e.stopImmediatePropagation();return}lastSaveTap.set(sk,now);
+  if(/^\s*saveFields\(\)\s*;?\s*$/.test(oc)&&customerUnchanged()){e.preventDefault();e.stopImmediatePropagation();
+    showNotice(tr('لا توجد تغييرات جديدة – بيانات العميل محفوظة بالفعل','No new changes – the customer data is already saved')+(pendingIds.has(docId('db.customers',chosen))?tr(' (بانتظار الرفع للسحابة)',' (waiting for upload)'):''),'ok',3000)}
+},true);
 
 // ---------- first connection on this device ----------
 function bootstrap(changes){
@@ -1942,6 +2084,7 @@ function bootFail(){
 }
 async function finishBoot(offline,at){
   if(bootFinished)return;bootFinished=true;clearBootTimers();offlineMode=!!offline;
+  try{collect();if(trackDirty){trackDirty=false;saveState()}}catch(e){}   // GEN 4.2.2: bases for the first local edits
   // the first screen needs the user's role and permissions (GEN 4 session); wait for them briefly
   const until=Date.now()+(offline?3000:8000);
   while(Date.now()<until&&currentUser&&window.G4&&G4.session&&!G4.session.loaded)await new Promise(r=>setTimeout(r,100));
@@ -2088,6 +2231,17 @@ function firestoreBackend({app,fs}){
       docs.forEach(d=>b.set(fs.doc(col,d.id),docData(d,by)));
       return b.commit();
     },
+    // GEN 4.2.2: write the chunk only if every checked record is still the version this device's edit started from
+    pushChecked(docs,by,check){
+      if(PREVIEW_READONLY)return Promise.reject(new Error('preview: read-only'));
+      return fs.runTransaction(fdb,async tx=>{
+        const stale=[];
+        for(const c of check){const snap=await tx.get(fs.doc(col,c.id));if(!snap.exists())continue;const x=snap.data({serverTimestamps:'none'});if(!x||x.deleted||!x.json)continue;
+          const h=hash(x.json);if(h!==c.expect&&h!==c.mine){const meta={};META_FIELDS.forEach(f=>{if(x[f]!=null)meta[f]=x[f]});stale.push({col:x.col,key:x.key,json:x.json,deleted:false,meta,srvTs:x._ts&&x._ts.toMillis?x._ts.toMillis():0})}}
+        if(stale.length)throw Object.assign(new Error('newer cloud version'),{code:'stale',stale});
+        docs.forEach(d=>tx.set(fs.doc(col,d.id),docData(d,by)));
+      },{maxAttempts:5});
+    },
     // single-document write, used to find which document of a refused batch was not allowed
     pushOne(d,by){if(PREVIEW_READONLY)return Promise.reject(new Error('preview: read-only'));return fs.setDoc(fs.doc(col,d.id),docData(d,by))},
     // database generation and freeze flag (system/state); sync waits for it, and for an unfinished cache purge
@@ -2099,7 +2253,7 @@ function firestoreBackend({app,fs}){
     async listAll(){const s=await fs.getDocsFromServer(col);return s.docs.map(d=>({id:d.id,...d.data({serverTimestamps:'none'})}))},
     async deleteIds(ids){if(PREVIEW_READONLY)throw new Error('preview: read-only');for(let i=0;i<ids.length;i+=400){const b=fs.writeBatch(fdb);ids.slice(i,i+400).forEach(id=>b.delete(fs.doc(col,id)));await b.commit()}},
     // read the server copy of one document (to undo a refused local change)
-    async readServer(id){const s=await fs.getDocFromServer(fs.doc(col,id));if(!s.exists())return null;const x=s.data({serverTimestamps:'none'});return {col:x.col,key:x.key,json:x.json||'',deleted:!!x.deleted}},
+    async readServer(id){const s=await fs.getDocFromServer(fs.doc(col,id));if(!s.exists())return null;const x=s.data({serverTimestamps:'none'});const meta={};META_FIELDS.forEach(f=>{if(x[f]!=null)meta[f]=x[f]});return {col:x.col,key:x.key,json:x.json||'',deleted:!!x.deleted,meta,srvTs:x._ts&&x._ts.toMillis?x._ts.toMillis():0}},
     async readOne(id){const s=await fs.getDoc(fs.doc(col,id));if(!s.exists())return null;const x=s.data({serverTimestamps:'none'});const meta={};META_FIELDS.forEach(f=>{if(x[f]!=null)meta[f]=x[f]});return {col:x.col,key:x.key,json:x.json||'',deleted:!!x.deleted,meta}},
     fdb,fs
   };
@@ -3533,7 +3687,7 @@ function validate(type,raw,opts){
   const out=[];const seen=new Set();const alloc=new Map();
   const cust=new Map((db.customers||[]).map(c=>[String(c.code),c]));
   const repBy=v=>{const s=String(v||'').trim();if(!s)return null;return (db.reps||[]).find(r=>String(r.code)===s||String(r.name).trim()===s)||null};
-  const salesKeys=new Set((db.sales||[]).map(x=>x.invoice?`${x.customerCode}|INV|${String(x.invoice).trim()}`:`${x.customerCode}|${x.date}|${Number(x.amount).toFixed(2)}`));
+  const salesKeys=new Set(G4.ledger.uncancelledInvoices(db.sales||[]).map(x=>x.invoice?`${x.customerCode}|INV|${String(x.invoice).trim()}`:`${x.customerCode}|${x.date}|${Number(x.amount).toFixed(2)}`));
   const retKeys=new Set(G4.arr('returns').map(x=>x.key));
   const colKeys=new Set(G4.arr('collections').map(x=>x.key));
   const nameSeen=new Map(),phoneSeen=new Map(),invSeen=new Map();
@@ -4099,7 +4253,8 @@ function readUndo(job){return JSON.parse(G4.arr('importUndo').filter(u=>u.jobId=
 const COMMIT=E.commitFns={
   sales(job,rows){
     const keyOf=x=>x.invoice?`${String(x.customerCode)}|INV|${String(x.invoice).trim()}`:`${String(x.customerCode)}|${x.date}|${Number(x.amount).toFixed(2)}`;
-    const seen=new Set((db.sales||[]).map(keyOf));const created=[];let dup=0;
+    const activeIds=new Set(G4.ledger.uncancelledInvoices(db.sales||[]).map(x=>String(x.id)));
+    const seen=new Set(G4.ledger.uncancelledInvoices(db.sales||[]).map(keyOf));const created=[];let dup=0;
     rows.forEach(r=>{const s={id:`SALE-${r.customerCode}-${r.invoice||r.date+'-'+r.amount+'-'+r._n}`,customerCode:r.customerCode,repCode:r.repCode,date:r.date,amount:r.amount,invoices:1,invoice:r.invoice,importedSales:true,source:job.fileName,sourceRow:r._n,importId:job.id};
       const k=keyOf(s);if(seen.has(k)){dup++;return}seen.add(k);db.sales.push(s);created.push(s.id)});
     const days=new Set(rows.map(x=>`${x.customerCode}|${x.date}`));
@@ -4107,7 +4262,7 @@ const COMMIT=E.commitFns={
     // are never deleted by an import – same-day ones are only counted for review
     const ledgerRec=x=>!!(x.invoiceNo||x.reversalOf);
     const removed=(db.sales||[]).filter(x=>!ledgerRec(x)&&(x.manualDaily===true||(x.importedSales!==true&&!x.invoice))&&days.has(`${x.customerCode}|${x.date}`));
-    const sameDayLedger=(db.sales||[]).filter(x=>ledgerRec(x)&&!x.reversalOf&&days.has(`${x.customerCode}|${x.date}`)).length;
+    const sameDayLedger=(db.sales||[]).filter(x=>ledgerRec(x)&&activeIds.has(String(x.id))&&days.has(`${x.customerCode}|${x.date}`)).length;
     db.sales=db.sales.filter(x=>!removed.includes(x));
     db.activity=db.activity||[];db.activity.push({text:`${G4.t('دمج مبيعات من')} ${job.fileName}: ${created.length} ${G4.t('جديد')}، ${dup} ${G4.t('مكرر')}، ${removed.length} ${G4.t('إدخال يدوي مستبدل')}${sameDayLedger?`، ${sameDayLedger} ${G4.t('فاتورة من النظام في نفس الأيام (راجعها)')}`:''}`,date:G4.today()});
     return {undo:{created,removed},result:{created:created.length,duplicates:dup,replacedManual:removed.length,sameDayLedgerInvoices:sameDayLedger,months:[...new Set(rows.map(r=>String(r.date).slice(0,7)))]}};
@@ -5575,6 +5730,12 @@ const S=v=>String(v==null?'':v);
 // ---------------------------------------------------------------- record states
 // pending (representative entry waiting for approval) never counts; rejected never counts; approved / legacy count.
 L.counts=x=>!!x&&x.status!=='pending'&&x.status!=='rejected';
+// Keep cancelled invoices in history, but do not reserve their paper invoice number.
+L.uncancelledInvoices=records=>{
+  const rows=Array.isArray(records)?records:[];
+  const cancelled=new Set(rows.filter(x=>x&&x.reversalOf&&x.status!=='pending'&&x.status!=='rejected').map(x=>S(x.reversalOf)));
+  return rows.filter(x=>x&&!x.reversalOf&&x.status!=='rejected'&&!cancelled.has(S(x.id)));
+};
 // C7: nothing is added to a closed month of a rep (closing / re-opening in 68-scorecard.js)
 const closedCheck=(rep,date)=>{if(G4.monthClosed&&G4.monthClosed(String(rep),String(date).slice(0,7)))throw new Error(G4.t('الشهر مغلق لهذا المندوب')+': '+String(date).slice(0,7))};
 L.closedCheck=closedCheck;
@@ -5756,7 +5917,7 @@ L.recordInvoice=(o)=>{
   const id=o.id||(o.token?'INV-'+o.token:G4.id('INV'));
   const all=[...(db.sales||[]),...G4.arr('salesPending')];
   const dup=all.find(x=>S(x.id)===id);if(dup)return dup;
-  if(o.invoice){const d=all.find(x=>S(x.customerCode)===code&&x.invoice&&S(x.invoice)===S(o.invoice)&&!x.reversalOf&&x.status!=='rejected');if(d)throw new Error(G4.t('رقم الفاتورة مسجل من قبل لهذا العميل')+': '+o.invoice)}
+  if(o.invoice){const d=L.uncancelledInvoices(all).find(x=>S(x.customerCode)===code&&x.invoice&&S(x.invoice)===S(o.invoice));if(d)throw new Error(G4.t('رقم الفاتورة مسجل من قبل لهذا العميل')+': '+o.invoice)}
   const sc=scopeOf(code);const rep=S(o.repCode||G4.repAt(code,date)||sc.repCode);closedCheck(rep,date);
   const x={id,invoiceNo:o.invoiceNo||id,invoice:o.invoice||'',date,dueDate:o.dueDate||'',customerCode:code,repCode:rep,repAtIssue:rep,regionId:sc.regionId,sectorId:sc.sectorId,
     amount,lines,invoices:1,visitId:o.visitId||null,notes:o.notes||'',source:o.source||'manual',token:o.token||null,
@@ -5883,9 +6044,10 @@ window.saveCustomerSale=function(code){
 // the list shows the day's approved total and the entries still waiting; the amount box is always a new invoice
 function decorate(){
   const date=($('sd')&&$('sd').value)||localISODate();
+  const activeIds=new Set(L.uncancelledInvoices(db.sales||[]).map(x=>S(x.id)));
   document.querySelectorAll('#salesCustomerRows input[id^="sale-"]').forEach(inp=>{
     const code=inp.id.slice(5);const day=sameDay(code,date),wait=waiting(code,date);
-    const total=day.reduce((s,x)=>s+(Number(x.amount)||0),0),count=day.filter(x=>!x.reversalOf).reduce((s,x)=>s+(Number(x.invoices)||0),0);
+    const total=day.reduce((s,x)=>s+(Number(x.amount)||0),0),count=day.filter(x=>activeIds.has(S(x.id))).reduce((s,x)=>s+(Number(x.invoices)||0),0);
     inp.value='';inp.placeholder=G4.t('قيمة فاتورة جديدة');
     const note=document.createElement('div');note.className='g4-muted';note.style.fontSize='11px';
     note.textContent=G4.t('معتمد اليوم')+': '+fmt(total)+(wait.length?' · '+G4.t('بانتظار الاعتماد')+': '+fmt(wait.reduce((s,x)=>s+(Number(x.amount)||0),0)):'');
@@ -6803,8 +6965,8 @@ const R=[];const def=o=>R.push(o);
 def({id:'sales',label:'المبيعات اليومية والشهرية',perm:'sales',filters:['rep','customer','period','region','status'],
   cols:[['date','التاريخ'],['customer','العميل'],['code','كود العميل','text'],['rep','المندوب'],['ref','رقم الفاتورة','text'],['lines','بنود'],['amount','المبلغ','num'],['status','الحالة']],
   rows(f){const cx=cancelled();return txs('sales',f).sort((a,b)=>S(a.date).localeCompare(S(b.date))).map(x=>({date:x.date,customer:custName(x.customerCode),code:x.customerCode,rep:repName(x._rep),ref:x.invoice||x.invoiceNo||x.id,lines:(x.lines||[]).length,amount:Number(x.amount)||0,status:x.reversalOf?G4.t('إلغاء فاتورة'):cx.has(S(x.id))?G4.t('ملغاة'):stTxt(x),_src:{type:'invoice',rec:x}}))},
-  summary(rows){const byDay={};rows.forEach(r=>byDay[r.date]=r2((byDay[r.date]||0)+r.amount));const byM={};rows.forEach(r=>byM[r.date.slice(0,7)]=r2((byM[r.date.slice(0,7)]||0)+r.amount));
-    return [[G4.t('عدد الفواتير'),rows.filter(r=>r.amount>0).length],...Object.entries(byM).map(([m,v])=>[G4.t('الشهر')+' '+m,v]),...Object.entries(byDay).map(([d,v])=>[d,v])]}});
+  summary(rows){const cx=cancelled();const byDay={};rows.forEach(r=>byDay[r.date]=r2((byDay[r.date]||0)+r.amount));const byM={};rows.forEach(r=>byM[r.date.slice(0,7)]=r2((byM[r.date.slice(0,7)]||0)+r.amount));
+    return [[G4.t('عدد الفواتير'),rows.filter(r=>r.amount>0&&!cx.has(S(r._src.rec.id))).length],...Object.entries(byM).map(([m,v])=>[G4.t('الشهر')+' '+m,v]),...Object.entries(byDay).map(([d,v])=>[d,v])]}});
 def({id:'collections',label:'التحصيلات اليومية والشهرية',perm:'collections',filters:['rep','customer','period','region','status'],
   cols:[['date','التاريخ'],['customer','العميل'],['code','كود العميل','text'],['rep','المندوب'],['ref','رقم الإيصال','text'],['method','الطريقة'],['amount','المبلغ','num'],['allocated','مخصص','num'],['unallocated','غير مخصص','num'],['status','الحالة']],
   rows(f){const rv=reversed();return txs('collections',f).sort((a,b)=>S(a.date).localeCompare(S(b.date))).map(x=>{const al=r2((x.allocations||[]).reduce((s,a)=>s+a.amount,0)+G4.arr('allocationEvents').filter(e=>e.collectionId===x.id).reduce((s,e)=>s+e.amount,0));
@@ -7403,7 +7565,7 @@ H.checks=()=>{
   add('unlinked','فواتير بدون عميل مرتبط',unl.length?'warn':'ok',unl.length+' · '+G4.fmt(unl.reduce((s,d)=>s+(Number(d.amount)||0),0)),[G4.t('محفوظة دون تعديل حتى التحقق منها'),...[...new Set(unl.map(d=>d.customerCode))].slice(0,150)],'debts');
   // 6 duplicates
   const dupOf=(arr,f)=>{const m={};arr.forEach(x=>{const k=f(x);if(k)m[k]=(m[k]||0)+1});return Object.entries(m).filter(([k,n])=>n>1).map(([k,n])=>k+' ×'+n)};
-  const dups=[...dupOf(db.customers||[],c=>'customer '+c.code),...dupOf(db.reps||[],r=>'rep '+r.code),...dupOf((db.sales||[]).filter(x=>x.invoice),x=>'invoice '+x.customerCode+'|'+x.invoice),...dupOf(db.debts||[],d=>'outstanding '+d.id),...dupOf(G4.arr('collections'),c=>'collection '+c.id),
+  const dups=[...dupOf(db.customers||[],c=>'customer '+c.code),...dupOf(db.reps||[],r=>'rep '+r.code),...dupOf(G4.ledger.uncancelledInvoices(db.sales||[]).filter(x=>x.invoice),x=>'invoice '+x.customerCode+'|'+x.invoice),...dupOf(db.debts||[],d=>'outstanding '+d.id),...dupOf(G4.arr('collections'),c=>'collection '+c.id),
     // ledger collections (GEN 4.1) have no key: duplicates are the same id or the same receipt number for the customer
     ...dupOf(G4.arr('collections').filter(c=>c.key),c=>'collection '+c.key),...dupOf(G4.arr('collections').filter(c=>c.document&&!c.reversalOf),c=>'receipt '+c.customerCode+'|'+c.document)];
   add('dups','سجلات مكررة',dups.length?'bad':'ok',dups.length,dups,'g4dc');
@@ -7794,7 +7956,7 @@ G4.dict({
 'المكان الوحيد لاستيراد البيانات واعتمادها واستبدالها وتصديرها. لا يُحفظ أي ملف قبل المعاينة والاعتماد، وكل عملية تُسجّل ويتم التحقق من وصولها لكل الوحدات.':'The only place to import, approve, replace and export data. Nothing is saved before preview and approval; every job is logged and verified in every module.',
 'ابدأ كل صباح باختيار التاريخ والمندوب، ثم حدد العملاء المطلوب زيارتهم. لكل مندوب ولكل يوم خطة مستقلة محفوظة على هذا الجهاز، ويمكنك تحديث حالة الزيارة طوال اليوم.':'Each morning choose the date and representative, then select the customers to visit. Each representative and day has its own plan; you can update visit status all day.',
 'اختر المندوب والتاريخ، ثم أدخل مستهدف العميل ومبيعات اليوم وعدد الفواتير أمام كل عميل. الحفظ يومي وتراكمي، وتنعكس الأرقام مباشرة على لوحة القيادة وتقارير العملاء والمناديب.':'Choose the representative and date, then enter each customer\'s target, today\'s sales and invoice count. Figures update the dashboard and reports immediately.',
-'أي تعديل يتحفظ على الجهاز أولًا، ويترفع للسحابة فورًا لو فيه إنترنت، أو أول ما النت يرجع. التعديلات من الأجهزة التانية بتوصل لوحدها. لو جهازين عدّلوا نفس السجل: آخر تعديل يكسب.':'Every change is saved on the device first and uploads immediately when online, or as soon as the connection returns. Changes from other devices arrive automatically. If two devices edit the same record, the latest change wins.',
+'أي تعديل يتحفظ على الجهاز أولًا، ويترفع للسحابة فورًا لو فيه إنترنت، أو أول ما النت يرجع. التعديلات من الأجهزة التانية بتوصل لوحدها. لو جهازين عدّلوا نفس السجل: التعديلات بتتدمج حقل بحقل؛ ولو نفس الحقل اتعدّل على الجهازين ياخد التعديل الأحدث، والنسخة التانية بتتحفظ في صحة النظام ويظهر تنبيه.':'Every change is saved on the device first and uploads immediately when online, or as soon as the connection returns. Changes from other devices arrive automatically. If two devices edit the same record, the changes are merged field by field; if the same field was changed on both, the newer change is kept, the other version is saved in System Health and a warning is shown.',
 'تعرض هذه الشاشة المبيعات اليومية/المستوردة المسجلة في قاعدة المبيعات، إلى جانب فواتير Outstanding المفتوحة في آخر كشف. يتم الربط بكود العميل والشهر، مع فصل القيم منعاً للازدواج.':'This screen shows recorded daily/imported sales next to open Outstanding invoices from the last statement, linked by customer code and month and kept separate to avoid double counting.',
 'منظومة واحدة تربط بيانات العملاء والمبيعات والزيارات والمديونيات والأهداف والتقارير. هذه شاشة GEN 3 الجديدة فوق المحرك الوظيفي المرجعي، مع إظهار صريح لما هو منفذ وما يحتاج بناءً واختباراً.':'One system linking customers, sales, visits, debts, targets and reports.',
 'تم تحميل كشف Outstanding الفعلي بتاريخ 11 November 2026. اختر العميل من قاعدة العملاء لعرض كل فواتيره المفتوحة وتواريخها وأرصدة الفواتير وأعمار الديون. عند رفع كشف أحدث، يتم استبدال بيانات الكشف السابق بالكامل مع الاحتفاظ بسجل المبيعات والعملاء.':'The Outstanding statement of 11 November 2026 is loaded. Choose a customer to see their open invoices, dates, balances and ages. A newer statement replaces the previous one completely; sales and customers are kept.',
