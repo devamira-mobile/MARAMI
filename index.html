@@ -2649,7 +2649,7 @@ G4.approvalTypes={};
 G4.approvalType=(type,o)=>{G4.approvalTypes[type]=o};
 G4.user=()=>(window.MaramiSync&&MaramiSync.user&&MaramiSync.user())||null;
 G4.email=()=>(G4.user()||{}).email||(G4.session.devMode?'dev@localhost':'');
-G4.toast=(msg,kind)=>{let t=G4.$('g4Toast');if(!t){t=document.createElement('div');t.id='g4Toast';document.body.appendChild(t)}t.textContent=msg;t.className='show '+(kind||'');clearTimeout(t._h);t._h=setTimeout(()=>t.className='',4200)};
+G4.toast=(msg,kind)=>{let t=G4.$('g4Toast');if(!t){t=document.createElement('div');t.id='g4Toast';document.body.appendChild(t)}t.textContent=msg;t.style.pointerEvents='';t.className='show '+(kind||'');clearTimeout(t._h);t._h=setTimeout(()=>t.className='',4200)};
 
 // Save through the app's own verified save; GEN 4 changes then reach every screen and the cloud.
 G4.save=(why)=>{try{save()}catch(e){G4.logError(e,'save')}G4.emit('change',why||'save')};
@@ -4219,14 +4219,15 @@ function renderDC(el){
 DC.render=()=>{if(G4.currentPage()!=='g4dc')return;   // GEN 4.3 (#22/D22.3): a file being previewed or chosen is never wiped
   if(tab==='import'){const f=G4.$('g4DcFile');if(staged||(f&&f.files&&f.files.length))return}
   renderDC()};
+G4.on('state',()=>{try{if(G4.currentPage()==='g4dc')DC.render()}catch(e){}});   // GEN 4.3 (hotfix)
 function importTab(el){
   if(!G4.can('datacenter','import')){el.innerHTML=`<div class="notice">${G4.t('ليست لديك صلاحية الاستيراد. يمكنك متابعة سجل الاستيراد.')}</div>`;return}
   const types=Object.entries(TYPES).filter(([k,t])=>k!=='outstanding'&&G4.can(t.perm,'view'));
   const master=G4.masterApproved(),nCust=(db.customers||[]).filter(c=>!c.archived).length;
   const gate=k=>!master&&(G4.DEPENDENT_TYPES||[]).includes(k);
-  const canApprove=G4.session.devMode||G4.session.role==='admin';
-  el.innerHTML=`<div class="notice" id="g4MasterBanner" style="border-color:${master?'var(--green)':'#e6b84d'}">${master?G4.t('قاعدة العملاء الرئيسية معتمدة – كل الوحدات تعتمد عليها.'):`${G4.t('ترتيب البداية: ١) ارفع قائمة العملاء واعتمدها ٢) اعتمدها كقاعدة العملاء الرئيسية ٣) ثم المناديب والمناطق والأهداف والمديونيات والمبيعات.')} ${G4.t('العملاء الحاليون')}: ${nCust}`}
-   ${!master&&nCust&&canApprove?` <button class="btn" id="g4ApproveMaster">${G4.t('اعتماد كقاعدة العملاء الرئيسية')}</button>`:''}</div>
+  const canApprove=G4.canApproveMaster();   // GEN 4.3 (hotfix): same rule as G4.approveMaster
+  el.innerHTML=`<div class="notice" id="g4MasterBanner" style="border-color:${master?'var(--green)':'#e6b84d'}">${master?G4.t('قاعدة العملاء الرئيسية معتمدة – كل الوحدات تعتمد عليها.'):`<b>${G4.t('قاعدة العملاء الرئيسية لم تُعتمد بعد')}</b> – ${G4.t('اعتماد ملف قائمة العملاء في سجل الاستيراد خطوة مختلفة ولا يكفي.')}<br>${G4.t('ترتيب البداية: ١) ارفع قائمة العملاء واعتمدها ٢) اعتمدها كقاعدة العملاء الرئيسية ٣) ثم المناديب والمناطق والأهداف والمديونيات والمبيعات.')} ${G4.t('العملاء الحاليون')}: ${nCust}`}
+   ${!master&&nCust&&canApprove?` <button class="btn" id="g4ApproveMaster">${G4.t('اعتماد كقاعدة العملاء الرئيسية')}</button>`:(!master&&nCust?`<br><small>${G4.t('يعتمدها مسؤول النظام من هذه الصفحة.')}</small>`:'')}</div>
    <form class="g4-form" id="g4DcForm" data-g4-form>
    <div><label>${G4.t('نوع البيانات')}</label><select id="g4DcType">${types.map(([k,t])=>`<option value="${k}" ${gate(k)?'disabled':''}>${G4.t(t.label)}${gate(k)?' – '+G4.t('بعد اعتماد قاعدة العملاء'):''}</option>`).join('')}</select></div>
    <div id="g4DcCut"><label>${G4.t('تاريخ الإقفال (لا تُقبل فواتير بعده)')}</label><input type="date" id="g4DcCutoff" value="${G4.today()}"></div>
@@ -4608,26 +4609,48 @@ G4.on('session',relabelExportButtons);G4.on('page',relabelExportButtons);G4.on('
 
 // ---------------------------------------------------------------- bootstrap gate (Master Customer Database first)
 G4.DEPENDENT_TYPES=['sales','returns','outstanding','collections','targets','locations','assign'];
-G4.requireMaster=(what)=>{if(G4.masterApproved())return true;G4.toast(G4.t('يجب اعتماد قاعدة العملاء الرئيسية أولًا قبل')+' '+G4.t(what||'هذه العملية'),'bad');return false};
+// GEN 4.3 (hotfix): approving the customer FILE (import) is a different step – the message says which approval is missing and
+// where it is done; the System Administrator gets a button that opens it
+G4.canApproveMaster=()=>!!(G4.session.devMode||(G4.session.role==='admin'&&!G4.session.transition));
+G4.openMasterApproval=()=>{G4.dcTab='import';G4.go('g4dc');setTimeout(()=>{const b=G4.$('g4ApproveMaster');if(b){b.scrollIntoView({block:'center'});b.style.outline='3px solid #e6b84d';try{b.focus()}catch(e){}}},400)};
+G4.requireMaster=(what)=>{if(G4.masterApproved())return true;
+  const admin=G4.canApproveMaster();
+  G4.toast(G4.t('يجب اعتماد قاعدة العملاء الرئيسية أولًا قبل')+' '+G4.t(what||'هذه العملية')+'. '+G4.t('اعتماد ملف قائمة العملاء في سجل الاستيراد خطوة مختلفة.')+' '+
+    (admin?G4.t('اضغط «اعتماد كقاعدة العملاء الرئيسية» في مركز البيانات ← الاستيراد.'):G4.t('يعتمدها مسؤول النظام من مركز البيانات ← الاستيراد.')),'bad');
+  const t=G4.$('g4Toast');if(t&&admin&&G4.can('datacenter','import')){const b=document.createElement('button');b.type='button';b.className='btn';b.id='g4ToastMaster';b.style.marginInlineStart='8px';
+    b.textContent=G4.t('فتح مكان الاعتماد');b.onclick=()=>{t.className='';t.style.pointerEvents='';G4.openMasterApproval()};t.appendChild(b);t.style.pointerEvents='auto';
+    clearTimeout(t._h);t._h=setTimeout(()=>{t.className='';t.style.pointerEvents=''},10000)}
+  return false};
 // manual operations are blocked until the Master Customer Database is approved
 [['addSale','تسجيل المبيعات'],['saveCustomerSale','تسجيل المبيعات'],['addDebt','المديونيات']].forEach(([fn,label])=>{
   const base=window[fn];if(typeof base!=='function')return;
   window[fn]=function(){if(!G4.requireMaster(label))return;return base.apply(this,arguments)};
 });
-G4.approveMaster=async()=>{
+G4.approveMaster=async(opt)=>{
   if(!(G4.session.devMode||(G4.session.role==='admin'&&!G4.session.transition)))return alert(G4.t('اعتماد قاعدة العملاء الرئيسية لمسؤول النظام فقط.'));
   const cs=(db.customers||[]).filter(c=>!c.archived);
   if(!cs.length)return alert(G4.t('لا يوجد عملاء. ارفع قائمة العملاء من مركز البيانات أولًا.'));
   const open=G4.arr('importExceptions').filter(x=>x.type==='customers'&&x.status==='open');
   const dupNames=dupBy(cs,c=>normName(c.name));
-  if(!confirm(`${G4.t('اعتماد قاعدة العملاء الرئيسية')}\n${G4.t('عدد العملاء')}: ${cs.length}\n${G4.t('استثناءات مفتوحة')}: ${open.length}\n${G4.t('أسماء متكررة بأكواد مختلفة')}: ${dupNames.length}\n\n${G4.t('بعد الاعتماد تصبح هذه القاعدة المرجع الوحيد لكل الوحدات. متابعة؟')}`))return;
+  if(!confirm(`${opt&&opt.intro?opt.intro+'\n\n':''}${G4.t('اعتماد قاعدة العملاء الرئيسية')}\n${G4.t('عدد العملاء')}: ${cs.length}\n${G4.t('استثناءات مفتوحة')}: ${open.length}\n${G4.t('أسماء متكررة بأكواد مختلفة')}: ${dupNames.length}\n\n${G4.t('بعد الاعتماد تصبح هذه القاعدة المرجع الوحيد لكل الوحدات. متابعة؟')}`))return;
   const info={masterApprovedAt:G4.now(),masterApprovedBy:G4.email(),masterCustomers:cs.length};
   const A=window.MaramiSync&&MaramiSync.admin&&MaramiSync.admin();
-  if(A){await A.writeState(info)}else{db.g4Master={approvedAt:info.masterApprovedAt,by:info.masterApprovedBy,customers:cs.length}}
+  // GEN 4.3 (hotfix): without the cloud connection the approval was kept in this page only (shown as approved, lost on
+  // reload, unknown to the other devices and to the server) – now it waits for the connection; a refused save is reported
+  if(!A&&!G4.session.devMode)return alert(G4.t('الاعتماد يُحفظ على السحابة لكل الأجهزة – انتظر حتى يكتمل الاتصال بالسحابة ثم أعد المحاولة.'));
+  if(A){try{await A.writeState(info)}catch(e){G4.logError(e,'approve-master');alert(G4.t('لم يُحفظ الاعتماد على السحابة')+': '+(e&&e.message||e)+'\n'+G4.t('لم يتغير شيء. أعد المحاولة وأنت متصل بحساب مسؤول النظام.'));G4.dc&&G4.dc.render();return}}
+  else{db.g4Master={approvedAt:info.masterApprovedAt,by:info.masterApprovedBy,customers:cs.length}}
   G4.audit('approve-master','customers','MASTER',info);G4.save('master');
   if(!A)G4.baseline.state.masterApprovedAt=info.masterApprovedAt;
   G4.toast(G4.t('تم اعتماد قاعدة العملاء الرئيسية'),'ok');G4.dc&&G4.dc.render();
 };
+// GEN 4.3 (hotfix): a completed customer list import asks the System Administrator at once whether to approve the Master
+// Customer Database (same review summary as the Data Center button; «إلغاء» = later, from Data Center → Import)
+G4.offerMaster=(job)=>{if(G4.masterApproved()||!G4.canApproveMaster()||G4.offerMaster.open)return;G4.offerMaster.open=true;
+  const intro=G4.t('اكتمل استيراد ملف العملاء')+(job&&job.fileName?': '+job.fileName:'')+'\n'+
+    G4.t('قاعدة العملاء الرئيسية لم تُعتمد بعد – بدونها لا تُسجَّل المبيعات ولا الأهداف ولا التحصيلات ولا الزيارات.')+'\n'+
+    G4.t('إذا كانت هناك ملفات عملاء أخرى لم تُرفع بعد أو استثناءات تحتاج مراجعة، اختر «إلغاء» واعتمدها لاحقًا من مركز البيانات ← الاستيراد.');
+  Promise.resolve().then(()=>G4.approveMaster({intro})).catch(e=>G4.logError(e,'offer-master')).finally(()=>{G4.offerMaster.open=false})};
 
 // ---------------------------------------------------------------- duplicate helpers (never link by name; names only warn)
 const normName=s=>String(s||'').toLowerCase().replace(/[ً-ٰٟـ]/g,'').replace(/[أإآ]/g,'ا').replace(/ؤ/g,'و').replace(/ئ/g,'ي').replace(/ة/g,'ه').replace(/ى/g,'ي')
@@ -5029,6 +5052,7 @@ E.run=async(jobId,opt)=>{
     delete job.lease;G4.save('distributed');
     await uploaded(job,G4.t('إعلان النتيجة'));
     G4.audit('import-'+job.status,job.type,job.id,{distribution:Object.fromEntries(Object.entries(job.distribution).map(([k,v])=>[k,v.status]))});
+    if(job.type==='customers'&&job.status==='completed'&&G4.offerMaster)setTimeout(()=>G4.offerMaster(job),400);   // GEN 4.3 (hotfix)
     G4.toast(job.status==='completed'?G4.t('اكتمل الاستيراد ووصل لكل الوحدات'):G4.t('الاستيراد يحتاج متابعة: ')+G4.t(DC().JST[job.status]),job.status==='completed'?'ok':'bad');
   }catch(e){
     if(window.MaramiSync)MaramiSync.engineJob=null;
@@ -9527,6 +9551,10 @@ G4.dict&&G4.dict(Object.fromEntries(Object.entries({'فاتورة مطابقة �
 <script type="text/x-marami-deferred">
 // English dictionary – part Z (GEN 4.3 phase 5: dates, restore, Outstanding) – only keys not translated yet
 G4.dict&&G4.dict(Object.fromEntries(Object.entries({"بدون تاريخ في الملف – سيُسجَّل بتاريخ الإقفال":"No date in the file – recorded on the cutoff date","الملف فيه تواريخ بصيغة شهر/يوم – هذا التاريخ قُرئ يوم/شهر":"The file has month/day dates – this date was read as day/month","تعذرت قراءة ملف النسخة":"The backup file could not be read","أثر الاستعادة على كل الأجهزة":"Effect of the restore on every device","سجلات أُنشئت بعد هذه النسخة":"Records created after this backup","سجلات ستعود لقيمتها في النسخة":"Records that go back to their value in the backup","سجلات محذوفة ستعود":"Deleted records that come back","موافق = استعادة مع الإبقاء على السجلات الأحدث (لا يُحذف شيء من الأجهزة الأخرى).":"OK = restore and keep the newer records (nothing is deleted on the other devices).","إلغاء = بدون استعادة.":"Cancel = no restore.","لحذف السجلات الأحدث من كل الأجهزة أيضًا اكتب: حذف":"To delete the newer records from every device as well, type: حذف (or DELETE)","اتركه فارغًا للإبقاء عليها.":"Leave it empty to keep them."}).filter(([k])=>!(G4.DICT&&k in G4.DICT))));
+</script>
+<script type="text/x-marami-deferred">
+// English dictionary – part Z2 (GEN 4.3 hotfix: Master Customer Database approval) – only keys not translated yet
+G4.dict&&G4.dict(Object.fromEntries(Object.entries({"اعتماد ملف قائمة العملاء في سجل الاستيراد خطوة مختلفة.":"Approving the customer list file in the import log is a different step.","اضغط «اعتماد كقاعدة العملاء الرئيسية» في مركز البيانات ← الاستيراد.":"Press «Approve as the Master Customer Database» in Data Center → Import.","يعتمدها مسؤول النظام من مركز البيانات ← الاستيراد.":"The System Administrator approves it in Data Center → Import.","فتح مكان الاعتماد":"Open the approval","الاعتماد يُحفظ على السحابة لكل الأجهزة – انتظر حتى يكتمل الاتصال بالسحابة ثم أعد المحاولة.":"The approval is saved in the cloud for every device – wait until the cloud connection is ready, then try again.","لم يُحفظ الاعتماد على السحابة":"The approval was not saved in the cloud","لم يتغير شيء. أعد المحاولة وأنت متصل بحساب مسؤول النظام.":"Nothing changed. Try again while connected, with the System Administrator account.","قاعدة العملاء الرئيسية لم تُعتمد بعد":"The Master Customer Database is not approved yet","اعتماد ملف قائمة العملاء في سجل الاستيراد خطوة مختلفة ولا يكفي.":"Approving the customer list file in the import log is a different step and is not enough.","يعتمدها مسؤول النظام من هذه الصفحة.":"The System Administrator approves it on this page.","اكتمل استيراد ملف العملاء":"The customer list import is completed","قاعدة العملاء الرئيسية لم تُعتمد بعد – بدونها لا تُسجَّل المبيعات ولا الأهداف ولا التحصيلات ولا الزيارات.":"The Master Customer Database is not approved yet – without it no sales, targets, collections or visits can be recorded.","إذا كانت هناك ملفات عملاء أخرى لم تُرفع بعد أو استثناءات تحتاج مراجعة، اختر «إلغاء» واعتمدها لاحقًا من مركز البيانات ← الاستيراد.":"If other customer files are not uploaded yet or exceptions need review, choose «Cancel» and approve it later in Data Center → Import."}).filter(([k])=>!(G4.DICT&&k in G4.DICT))));
 </script>
 <script type="text/x-marami-deferred">G4.start()</script>
 <script data-now>(function(){function run(){var l=document.querySelectorAll('script[type="text/x-marami-deferred"]');for(var i=0;i<l.length;i++){var o=l[i],s=document.createElement("script");s.text=o.text;o.parentNode.replaceChild(s,o)}}var r=window.MaramiStore&&window.MaramiStore.ready;(r||Promise.resolve()).then(run,run)})();</script></body></html>
