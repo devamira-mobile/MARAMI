@@ -521,7 +521,7 @@ html.mb-boot body{overflow:hidden}
 <div class="card"><h2>إنشاء طلب للمراجعة</h2><div class="row"><div><label>نوع الطلب</label><select id="g2Type"><option value="customer">إضافة / تعديل عميل</option><option value="visit">زيارة يومية</option><option value="sale">مبيعات / فاتورة</option><option value="price">تعديل سعر</option><option value="target">تعديل هدف</option><option value="outstanding">تحديث Outstanding</option></select></div><div><label>المندوب / مقدم الطلب</label><select id="g2Rep"></select></div><div><label>كود العميل (إن وجد)</label><input id="g2Customer" placeholder="كود العميل من قاعدة العملاء"></div></div><div class="row"><div><label>تفاصيل الطلب</label><input id="g2Details" placeholder="اكتب المطلوب مراجعته" maxlength="180"></div><div><label>القيمة / المبلغ (اختياري)</label><input id="g2Amount" type="number" min="0" step="0.01" placeholder="0.00"></div></div><label>سبب الطلب</label><textarea id="g2Reason" placeholder="اشرح سبب التعديل أو الزيارة أو المبيعة"></textarea><div class="row" style="margin-top:10px"><button class="btn" onclick="g2SubmitRequest()">حفظ الطلب محليًا</button><button class="btn alt" onclick="g2AddDemo()">إضافة طلب توضيحي للتجربة</button></div><div id="g2SubmitMsg" class="mut" style="margin-top:8px"></div></div>
 <div class="card"><div class="row" style="justify-content:space-between;align-items:center"><h2>صندوق مراجعة المشرف</h2><select id="g2Filter" style="max-width:190px" onchange="g2Render()"><option value="all">كل الطلبات</option><option value="pending">بانتظار المراجعة</option><option value="approved">معتمدة</option><option value="rejected">مرفوضة</option><option value="local">محفوظة محليًا</option></select></div><div id="g2Requests"></div></div>
 <div class="card"><h2>سجل القرارات</h2><div id="g2Audit"></div></div></div></section>
-<section id="sync" class="page hidden"><div class="wrap"><div class="card"><h2>مركز المزامنة والأجهزة</h2><div class="notice">وضع Offline-First معتمد تصميميًا. هذه الشاشة تختبر طابور الحفظ المحلي وحالات الاتصال داخل الجهاز فقط؛ ربط السحابة الفعلي يحتاج إعداد خادم ومصادقة ومزامنة آمنة في مرحلة التنفيذ التالية.</div><div class="grid" id="g2SyncStats"></div><div class="row"><button class="btn" onclick="g2SimulateSync()">محاكاة إرسال الطلبات للمراجعة</button><button class="btn alt" onclick="g2ExportQueue()">تصدير سجل الطلبات JSON</button></div><div id="g2Network" class="notice" style="margin-top:12px"></div></div><div class="card"><h2>الأجهزة المصرح بها – تصميم الصلاحيات</h2><table><thead><tr><th>نوع الجهاز</th><th>المستخدم</th><th>النطاق</th><th>الصلاحية</th></tr></thead><tbody><tr><td>جهاز المشرف</td><td>مشرف Pre-Sales</td><td>الفريق بالكامل</td><td>اعتماد / رفض / مراجعة</td></tr><tr><td>جهاز مندوب</td><td>حساب المندوب</td><td>عملاؤه وعملياته</td><td>إرسال ومتابعة فقط</td></tr><tr><td>جهاز مسؤول البيانات</td><td>مسؤول البيانات</td><td>ملفات الاستيراد</td><td>تجهيز وفحص دون اعتماد</td></tr></tbody></table></div></div></section>
+<section id="sync" class="page hidden"><div class="wrap"><div class="card"><h2>مركز المزامنة والأجهزة</h2><div class="notice">وضع Offline-First معتمد تصميميًا. هذه الشاشة تختبر طابور الحفظ المحلي وحالات الاتصال داخل الجهاز فقط؛ ربط السحابة الفعلي يحتاج إعداد خادم ومصادقة ومزامنة آمنة في مرحلة التنفيذ التالية.</div><div class="grid" id="g2SyncStats"></div><div class="row"><button class="btn" onclick="g2SimulateSync()">محاكاة إرسال الطلبات للمراجعة</button><button class="btn alt" onclick="g2ExportQueue()">تصدير سجل الطلبات JSON</button></div><div id="g2Network" class="notice" style="margin-top:12px"></div></div><div class="card"><h2>الأجهزة المصرح بها – تصميم الصلاحيات</h2><div class="tablewrap"><table><thead><tr><th>نوع الجهاز</th><th>المستخدم</th><th>النطاق</th><th>الصلاحية</th></tr></thead><tbody><tr><td>جهاز المشرف</td><td>مشرف Pre-Sales</td><td>الفريق بالكامل</td><td>اعتماد / رفض / مراجعة</td></tr><tr><td>جهاز مندوب</td><td>حساب المندوب</td><td>عملاؤه وعملياته</td><td>إرسال ومتابعة فقط</td></tr><tr><td>جهاز مسؤول البيانات</td><td>مسؤول البيانات</td><td>ملفات الاستيراد</td><td>تجهيز وفحص دون اعتماد</td></tr></tbody></table></div></div></div></section>
 <section id="company" class="page hidden"><div class="wrap"><div class="card"><h2>بيانات الشركة – مرامي للصناعات الغذائية</h2><div class="notice">قسم تعريفي تجريبي. أزرار الملفات أدناه توضح مكان ملفات الشركة في التصميم، ولا تحتوي هذه النسخة على ملفات أسعار أو مستندات شركة فعلية مضافة حديثًا.</div><div class="grid"><div class="card"><div class="mut">اسم الشركة</div><div class="val">مرامي للصناعات الغذائية</div></div><div class="card"><div class="mut">الموقع</div><div class="val">الرياض – المملكة العربية السعودية</div></div><div class="card"><div class="mut">النظام</div><div class="val">MARAMI GEN 4</div></div><div class="card"><div class="mut">حالة النسخة</div><div class="val">تجريبية محلية</div></div></div><h3>ملفات الشركة والمراجع</h3><p class="mut">سيتم ربط ملفات الأسعار، Company Profile، العقود والمراجع بملفات فعلية معتمدة عند تجهيز حزمة GEN 2 النهائية.</p><div class="row"><button class="btn alt" disabled>ملف أسعار الجملة – بانتظار الربط</button><button class="btn alt" disabled>أسعار الكاش فان – بانتظار الربط</button><button class="btn alt" disabled>Company Profile – بانتظار الربط</button></div></div></div></section>
   </div>
 </section>
@@ -669,6 +669,13 @@ let db=(()=>{try{let d=JSON.parse(localStorage.getItem(KEY));if(d&&typeof d==='o
 
 // Merge legacy representative code 3004 into Mohamed Ali (2753) across all stored records.
 (function migrateMohamedAliAssignment(){
+ // E2E-XL fix (#11): GEN 4 manages the representatives (Organisation; customer moves are transfers through approval). On GEN 4
+ // data this repair moved every customer of rep 3004 to 2753, deleted rep 3004 and renamed 2753 at EACH page load and the
+ // change was uploaded to the cloud – without approval or transfer history. It now runs only on legacy-shaped local data of a
+ // device that has never run a build with the sync layer: MARAMI_SYNC_STATE_V1 is written at every load of such a build (also
+ // without a cloud connection), and on those devices the move would be uploaded or the repair already ran in older builds.
+ if((Array.isArray(db.regions)&&db.regions.length)||(Array.isArray(db.assignments)&&db.assignments.length)||(Array.isArray(db.imports)&&db.imports.length)||(Array.isArray(db.reps)&&db.reps.some(r=>r&&Array.isArray(r.regionIds))))return;
+ try{if(typeof localStorage!=='undefined'&&localStorage.getItem('MARAMI_SYNC_STATE_V1'))return}catch(e){}
  const legacyCodes=new Set(['3004','2753 + 3004','3004 + 2753']);
  if(!Array.isArray(db.customers))db.customers=[];
  db.customers.forEach(c=>{
@@ -703,7 +710,7 @@ function drawList(){
  if(!$('list'))return;
  const q=($('q')?.value||'').trim().toLowerCase(), f=$('filter')?.value||'', st=$('customerStatusFilter')?.value||'';
  const a=db.customers.filter(c=>customerListMatch(c,f,st,q));
- $('count').textContent=a.length+' عميل'; if($('customerTotal'))$('customerTotal').textContent=db.customers.length+' عميل';
+ $('count').textContent=a.length+' عميل'; if($('customerTotal'))$('customerTotal').textContent=db.customers.filter(c=>customerListMatch(c,'','','')).length+' عميل';   // E2E-XL fix (#16): the user's customers, archived not counted
  $('list').innerHTML=a.map(c=>`<div class="item ${chosen===c.code?'sel':''}" onclick="openC('${String(c.code).replace(/'/g,"\\'")}')"><b>${esc(c.name)}</b><small>${esc(c.code)} | ${esc(repLabel(c.repCode,c.rep,true))}<br>أيام الزيارة: ${esc(c.visitDays||'غير محدد')}</small></div>`).join('')||'<p class="mut">لا توجد نتائج مطابقة.</p>';
 }
 // GEN 4.3 (#22/D21.1): figures of ALL customers at once (System Health) – one pass over sales / statement lines / visits /
@@ -3205,8 +3212,9 @@ async function renderReset(el){
   };
 }
 // customer count label (replaces the old fixed "396")
-const custCount=()=>{const el=G4.$('g4CustCount');if(el)el.textContent=G4.t('قاعدة العملاء')+': '+((db.customers||[]).filter(c=>!c.archived).length)+' '+G4.t('عميل')};
+const custCount=()=>{const el=G4.$('g4CustCount');if(el)el.textContent=G4.t('قاعدة العملاء')+': '+((db.customers||[]).filter(c=>typeof customerListMatch==='function'?customerListMatch(c,'','',''):!c.archived).length)+' '+G4.t('عميل')};   // E2E-XL fix (#6): the customers this user sees
 G4.on('change',custCount);G4.on('lang',custCount);   // also when the language is switched
+window.addEventListener('marami:remote',()=>setTimeout(custCount,300));G4.on('session',()=>setTimeout(custCount,300));   // E2E-XL fix (#6): customers from the cloud
 G4.on('session',()=>G4.emit('change','label'));
 })();
 
@@ -3289,6 +3297,8 @@ window.fill=function(){
     const vr=G4.$('visitRep');if(vr){const cur=vr.value;const reps=G4.reps();const want=['',...reps.map(x=>String(x.code))];
       if([...vr.options].map(o=>o.value).join('|')!==want.join('|')){vr.innerHTML='<option value="">'+G4.esc(G4.t('اختر المندوب'))+'</option>'+reps.map(x=>`<option value="${G4.esc(x.code)}">${G4.esc(x.name)} (${G4.esc(x.code)})</option>`).join('');if(want.includes(cur))vr.value=cur}}
     ['sr','newCustomerRep'].forEach(id=>{const s=G4.$(id);if(!s)return;[...s.options].forEach(o=>{const rp=G4.rep(o.value);if(rp&&rp.active===false)o.remove()})});
+    // E2E-XL fix (#16): a supervisor / sector manager lists only the representatives of his scope
+    if(G4.session.role&&G4.session.role!=='rep'&&G4.session.role!=='admin'&&!G4.session.devMode)['sr','filter','dashRepFilter','reportRep','visitRep','debtRep','newCustomerRep'].forEach(id=>{const x=G4.$(id);if(!x)return;[...x.options].forEach(o=>{const rp=o.value&&G4.rep(o.value);if(rp&&!G4.visibleRep(rp))o.remove()})});
     if(G4.session.role==='rep'){const me=String(G4.session.profile?.repCode||'');['sr','filter','dashRepFilter','reportRep','visitRep','debtRep'].forEach(id=>{const s=G4.$(id);if(!s)return;[...s.options].forEach(o=>{if(o.value&&o.value!==me)o.remove()});if(id!=='filter'&&id!=='dashRepFilter'&&id!=='reportRep'&&id!=='debtRep')s.value=me})}
   }catch(e){G4.logError(e,'fill')}
   return r;
@@ -3802,7 +3812,7 @@ DC.parseMonth=v=>{const d=DC.parseDate(v);if(d)return d.slice(0,7);const x=Strin
 // ---------------------------------------------------------------- import types: columns, validation, keys
 const COL={
   customerCode:['customercode','custaccount','customeraccount','customerid','custcode','code','accountnumber','كودالعميل','رقمالعميل','كود'],
-  customerName:['customername','name','custname','اسمالعميل','العميل','الاسم'],
+  customerName:['customernamearabic','arabiccustomername','customernamear','arabicname','namearabic','اسمالعميلعربي','اسمالعميلبالعربي','customername','name','custname','اسمالعميل','العميل','الاسم'],   // E2E-XL fix (#14): Arabic name column first
   repCode:['repcode','salesrepcode','salesmancode','salespersoncode','employeeid','كودالمندوب','مندوبكود'],
   repName:['repname','rep','salesman','salesperson','المندوب','اسمالمندوب','salesrep','salesrepname','representative','مندوبالمبيعات'],
   region:['region','regionid','regioncode','المنطقة','كودالمنطقة'],
@@ -3894,11 +3904,13 @@ DC.pickTable=(book,type,want)=>{
     if(rows.some(r=>(r||[]).some(v=>String(v==null?'':v).trim()!=='')))any=true;
     for(let r=0;r<Math.min(20,rows.length);r++){const head=(rows[r]||[]).map(v=>v==null?'':v);if(!head.some(v=>String(v).trim()))continue;
       const cm=mapColumns(head,T.fields,type);const n=Object.keys(cm.map).length,exact=n-Object.keys(cm.how).length,ok=req.every(f=>cm.map[f]!=null);
-      const score=(ok?1000:0)+exact*10+n;if(!best||score>best.score)best={sheet:sh.name,si,headerRow:r,cm,ok,score,rows:rows.slice(r+1)}}
+      const score=(ok?1000:0)+exact*10+n;if(!best||score>best.score)best={sheet:sh.name,si,headerRow:r,cm,ok,score,rows:rows.slice(r+1),count:rows.slice(r+1).filter(x=>(x||[]).some(v=>String(v==null?'':v).trim()!=='')).length}}
     if(best)found.push(best)});
   const ok=found.filter(x=>x.ok);
-  const pick=(want!=null&&ok.find(x=>x.sheet===want))||ok.slice().sort((a,b)=>b.score-a.score||a.si-b.si)[0]||found.slice().sort((a,b)=>b.score-a.score)[0]||null;
-  return {ok:!!(pick&&pick.ok),any,sheet:pick?pick.sheet:'',headerRow:pick?pick.headerRow:0,cm:pick?pick.cm:{map:{},how:{},head:[]},rows:pick?pick.rows:[],sheets:ok.map(x=>x.sheet)};
+  // E2E-XL fix (#1): a workbook with one full list and one sheet per rep was read from the sheet with an extra column (35 rows)
+  // instead of the full list (437 rows) – among the valid sheets the one with the most data rows is used (then the best columns)
+  const pick=(want!=null&&ok.find(x=>x.sheet===want))||ok.slice().sort((a,b)=>b.count-a.count||b.score-a.score||a.si-b.si)[0]||found.slice().sort((a,b)=>b.score-a.score)[0]||null;
+  return {ok:!!(pick&&pick.ok),any,sheet:pick?pick.sheet:'',headerRow:pick?pick.headerRow:0,cm:pick?pick.cm:{map:{},how:{},head:[]},rows:pick?pick.rows:[],sheets:ok.map(x=>x.sheet),sheetRows:Object.fromEntries(ok.map(x=>[x.sheet,x.count]))};
 };
 DC.tableRows=(rows,cm)=>(rows||[]).filter(r=>(r||[]).some(v=>String(v==null?'':v).trim()!=='')).map(r=>Object.fromEntries(Object.entries(cm.map).map(([f,i])=>[f,r[i]])));
 const TYPES=DC.TYPES={
@@ -3979,8 +3991,12 @@ function validate(type,raw,opts){
       data={code,name:String(g('customerName')).trim(),repCode:rp?String(rp.code):'',region,phone:String(g('phone')).trim(),location:String(g('location')).trim(),status:String(g('status')).trim(),customerType:String(g('customerType')).trim(),lat:num(g('lat')),lng:num(g('lng'))};
       if(c){const ch=['name','phone','location','status','customerType'].some(k=>data[k]&&String(c[k]||'')!==data[k])||(data.repCode&&data.repCode!==String(c.repCode))||(region&&region!==(c.regionId||'UNASSIGNED'));status=ch?'update':'unchanged'}
       if(code&&/\s/.test(code))issues.push('كود العميل يحتوي مسافات');
-      if(seen.has(code)){status='duplicate';issues.push('كود مكرر في الملف')}seen.add(code);
+      // E2E-XL fix (#12): the same code written differently (letter case, spaces, Arabic digits …) is the same customer
+      const sk=G4.codes&&code?(G4.codes.key(code)||code):code;
+      if(seen.has(sk)){status='duplicate';issues.push('كود مكرر في الملف')}seen.add(sk);
       if(issues.some(x=>!x.includes('سيبقى')&&x!=='كود مكرر في الملف'))status='error';
+      // E2E-XL fix (#13): a customer file that gives an existing customer another rep moves him (a transfer from today) – said, to acknowledge
+      if(status==='update'&&c&&data.repCode&&data.repCode!==String(c.repCode))issues.push('⚠ '+G4.t('تغيير مندوب العميل')+': '+String(c.repCode||'—')+' → '+data.repCode+' ('+G4.t('يُسجَّل كنقل للعميل من اليوم')+')');
       // possible duplicate customers (same name or phone under another code): warning, needs explicit confirmation
       if(status!=='error'&&status!=='duplicate'&&G4.master){
         const nn=G4.master.normName(data.name||c?.name),np=G4.master.normPhone(data.phone);
@@ -4259,7 +4275,7 @@ function importTab(el){
         const miss=T.required.filter(r=>pk.cm.map[r]==null&&!(type==='sales'&&r==='date'));throw new Error(G4.t('أعمدة مطلوبة غير موجودة')+': '+miss.join(', '))}
       const cm=pk.cm;const raw=DC.tableRows(pk.rows,cm);if(!raw.length)throw new Error(G4.t('الملف لا يحتوي على صفوف بيانات.'));
       const opts={cutoff:G4.$('g4DcCutoff').value||G4.today(),statementDate:G4.$('g4DcStatement').value||G4.today(),table:{sheet:pk.sheet,headerRow:pk.headerRow+1}};
-      const extra={book,table:{sheet:pk.sheet,headerRow:pk.headerRow,sheets:pk.sheets},tableRows:pk.rows};
+      const extra={book,table:{sheet:pk.sheet,headerRow:pk.headerRow,sheets:pk.sheets,sheetRows:pk.sheetRows},tableRows:pk.rows};
       if(type==='outstanding')return stageOutstanding(type,f,raw,opts,cm,extra);
       const res=validate(type,raw,opts);
       staged={type,file:f,res,opts,cm,raw,...extra};preview(G4.$('g4DcPreview'));
@@ -4340,7 +4356,7 @@ function preview(el){
     Object.keys(map).forEach(k=>{if(v!=null&&map[k]===v&&k!==f){delete map[k];delete how[k]}});if(v==null)delete map[f];else map[f]=v;delete how[f];
     restage({...staged.cm,map,how})});
   const shSel=G4.$('g4DcSheet');if(shSel)shSel.onchange=()=>{const pk=DC.pickTable(staged.book,staged.type,shSel.value);if(!pk.ok)return;
-    staged.table={sheet:pk.sheet,headerRow:pk.headerRow,sheets:staged.table.sheets};staged.tableRows=pk.rows;restage(pk.cm)};
+    staged.table={sheet:pk.sheet,headerRow:pk.headerRow,sheets:staged.table.sheets,sheetRows:staged.table.sheetRows};staged.tableRows=pk.rows;restage(pk.cm)};
   const rv=G4.$('g4DcRevalidate');if(rv)rv.onclick=()=>{
     el.querySelectorAll('[data-fix]').forEach(inp=>{const [i,f]=inp.dataset.fix.split('|');if(staged.raw[+i])staged.raw[+i][f]=inp.value});
     if(staged.type==='outstanding')staged.raw.forEach(r=>{if(r&&r._unreadable)delete r._unreadable});   // corrected by a person
@@ -4390,7 +4406,9 @@ function suggestPanel(){
 // GEN 4.3 (#9/D9.5, D9.2–D9.3): which sheet / header row was used, and the column of each field – changeable for this file
 function mapEditor(){
   if(!staged||!staged.book||!staged.table||!staged.cm)return '';const {type,cm,table}=staged;const T=TYPES[type];const sheets=table.sheets||[];
-  return `<details class="g4-colmap" ${Object.keys(cm.how||{}).length?'open':''}><summary>${G4.t('تعديل الأعمدة')} · ${G4.t('الورقة')}: <b id="g4DcSheetName">${esc(table.sheet)}</b> · ${G4.t('سطر العناوين')}: <b id="g4DcHeadRow">${table.headerRow+1}</b></summary>
+  // E2E-XL fix (#1): the sheet used was visible only inside the closed column editor – a note says it when the file has more than one
+  const sr=table.sheetRows||{};
+  return `${sheets.length>1?`<p class="notice" id="g4DcSheetNote">${G4.t('الملف فيه')} ${sheets.length} ${G4.t('أوراق بيانات صالحة')}: ${sheets.map(x=>esc(x)+(sr[x]!=null?' ('+sr[x]+')':'')).join('، ')} – ${G4.t('المستخدمة')}: <b>${esc(table.sheet)}</b>${sr[table.sheet]!=null?' ('+sr[table.sheet]+' '+G4.t('صف')+')':''}. ${G4.t('لتغييرها افتح «تعديل الأعمدة».')}</p>`:''}<details class="g4-colmap" ${Object.keys(cm.how||{}).length?'open':''}><summary>${G4.t('تعديل الأعمدة')} · ${G4.t('الورقة')}: <b id="g4DcSheetName">${esc(table.sheet)}</b> · ${G4.t('سطر العناوين')}: <b id="g4DcHeadRow">${table.headerRow+1}</b></summary>
    ${sheets.length>1?`<label>${G4.t('الورقة')} <select id="g4DcSheet">${sheets.map(s=>`<option value="${esc(s)}" ${s===table.sheet?'selected':''}>${esc(s)}</option>`).join('')}</select></label>`:''}
    <div class="g4-grid">${T.fields.map(f=>`<label>${esc(f)}${T.required.includes(f)?' *':''}${cm.how&&cm.how[f]?' ⚠':''}<select data-colmap="${esc(f)}"><option value="">${G4.t('— غير مستخدم —')}</option>${
      (cm.head||[]).map((h,i)=>String(h==null?'':h).trim()?`<option value="${i}" ${cm.map[f]===i?'selected':''}>${esc(h)}</option>`:'').join('')}</select></label>`).join('')}</div></details>`;
@@ -4429,6 +4447,12 @@ function closeRelinked(){
     if(x.status==='open'&&j.status==='completed'){x.status='closed';x.closedBy=G4.email();x.closedAt=G4.now();x.closeReason=G4.t('رُبط بالعميل في العملية')+' '+j.id;n++}
     else if(x.status==='open'&&j.status==='rejected'){delete x.relinkJobId;n++}
     else if(x.status==='closed'&&j.status==='rolled_back'){x.status='open';delete x.closedBy;delete x.closedAt;delete x.closeReason;delete x.relinkJobId;n++}});
+  // E2E-XL fix (#3): rows of a REJECTED file were never imported – closed with the file (a corrected upload records its own rows,
+  // they were doubled before); a customer row refused only for a missing rep is closed once that customer exists
+  const cls=(x,why)=>{x.status='closed';x.closedBy=G4.email();x.closedAt=G4.now();x.closeReason=why;n++};
+  if(G4.can('datacenter','approve'))G4.arr('importExceptions').forEach(x=>{if(!x||x.status!=='open'||x.relinkJobId)return;const j=DC.job(x.jobId);if(!j)return;
+    if(j.status==='rejected')cls(x,G4.t('رُفض ملف الاستيراد')+' '+j.id);
+    else if(x.type==='customers'&&j.status==='completed'&&x.data&&x.data.code&&G4.customer(x.data.code)&&(x.issues||[]).length&&(x.issues||[]).every(i=>String(i).startsWith('المندوب غير موجود')))cls(x,G4.t('العميل موجود الآن في قاعدة العملاء'))});
   if(n)G4.save('exceptions-relinked');return n;
 }
 DC.closeRelinked=closeRelinked;
@@ -4442,7 +4466,7 @@ function exceptionsTab(el){
   el.innerHTML=`${relinkBlock(rl,rlPend)}<p class="g4-muted">${G4.t('كل صف لم يُقبل في أي استيراد (عميل غير موجود، كود مكرر، صف غير مقروء…) يبقى هنا حتى يُصحح ويُعاد استيراده أو يُغلق بقرار. لا يُربط أي سجل بالعميل بالاسم.')}</p>
    <div class="g4-grid">${Object.entries(by).map(([k,v])=>`<div class="g4-kpi warn"><div class="mut">${esc(G4.t(TYPES[k]?.label||k))}</div><div class="val">${v}</div></div>`).join('')||`<div class="g4-kpi ok"><div class="mut">${G4.t('استثناءات مفتوحة')}</div><div class="val">0</div></div>`}</div>
    <div class="tablewrap" style="max-height:420px"><table><thead><tr><th>${G4.t('النوع')}</th><th>${G4.t('العملية')}</th><th>${G4.t('صف')}</th><th>${G4.t('البيانات')}</th><th>${G4.t('المشكلة')}</th><th>${G4.t('الحالة')}</th><th></th></tr></thead><tbody>${
-    all.slice(-400).reverse().map(x=>`<tr><td>${esc(G4.t(TYPES[x.type]?.label||x.type))}</td><td>${esc(x.jobId)}</td><td>${x.n}</td><td>${esc(Object.entries(x.data||{}).filter(([k,v])=>v!==''&&v!=null).map(([k,v])=>k+': '+v).join(' · ').slice(0,120))}</td><td>${esc((x.issues||[]).map(G4.t).join('؛ '))}</td><td><span class="g4-st ${x.status==='open'?'warn':'ok'}">${x.status==='open'?G4.t('مفتوح'):G4.t('مغلق')}</span>${x.closedBy?`<div class="g4-muted">${esc(x.closedBy)} · ${esc(x.closeReason||'')}</div>`:''}</td><td>${x.status==='open'&&G4.can('datacenter','approve')?`<button class="btn alt" data-close="${esc(x.id)}">${G4.t('إغلاق بقرار')}</button>`:''}</td></tr>`).join('')||`<tr><td colspan="7">${G4.t('لا توجد استثناءات.')}</td></tr>`}</tbody></table></div>
+    all.slice(-400).reverse().map(x=>`<tr><td>${esc(G4.t(TYPES[x.type]?.label||x.type))}</td><td>${esc(x.jobId)}</td><td>${x.n}</td><td>${esc(Object.entries(x.data||{}).filter(([k,v])=>v!==''&&v!=null&&!(typeof v==='number'&&isNaN(v))).map(([k,v])=>k+': '+v).join(' · ').slice(0,120))}</td><td>${esc((x.issues||[]).map(G4.t).join('؛ '))}</td><td><span class="g4-st ${x.status==='open'?'warn':'ok'}">${x.status==='open'?G4.t('مفتوح'):G4.t('مغلق')}</span>${x.closedBy?`<div class="g4-muted">${esc(x.closedBy)} · ${esc(x.closeReason||'')}</div>`:''}</td><td>${x.status==='open'&&G4.can('datacenter','approve')?`<button class="btn alt" data-close="${esc(x.id)}">${G4.t('إغلاق بقرار')}</button>`:''}</td></tr>`).join('')||`<tr><td colspan="7">${G4.t('لا توجد استثناءات.')}</td></tr>`}</tbody></table></div>
    ${open.length?`<div class="g4-actions"><button class="btn alt" id="g4ExXlsx">${G4.t('تنزيل الاستثناءات Excel')}</button></div>`:''}`;
   el.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>{const r=prompt(G4.t('سبب الإغلاق (مثال: تم التصحيح وإعادة الاستيراد):'));if(!r)return;const x=G4.arr('importExceptions').find(e=>e.id===b.dataset.close);if(!x)return;x.status='closed';x.closedBy=G4.email();x.closedAt=G4.now();x.closeReason=r;G4.audit('close','exception',x.id,{reason:r});G4.save('exception');renderDC()});
   el.querySelectorAll('[data-relink]').forEach(b=>b.onclick=()=>DC.relinkStage(b.dataset.relink));
@@ -4922,7 +4946,8 @@ const COMMIT=E.commitFns={
         G4.arr('assignments').push({id:G4.id('ASG'),customerCode:c.code,repCode:c.repCode,regionId:c.regionId,sectorId:c.sectorId,from:G4.today(),to:null,by:G4.email(),source:'import',importId:job.id});
       }else{undo.before.push(JSON.parse(JSON.stringify(c)));['name','phone','location','status','customerType'].forEach(k=>{if(r[k])c[k]=r[k]});
         if(r.region)c.regionId=r.region;
-        if(r.repCode&&r.repCode!==String(c.repCode)){G4.approvalTypes.transfer.apply({customerCode:c.code,toRep:r.repCode,toRegion:c.regionId||'UNASSIGNED',effectiveFrom:G4.today()},{id:job.approvalId||job.id});transferred++}
+        if(r.repCode&&r.repCode!==String(c.repCode)){const nr=G4.rep(r.repCode),regs=(nr&&nr.regionIds)||[];   // E2E-XL fix (#13): region of the new rep
+          G4.approvalTypes.transfer.apply({customerCode:c.code,toRep:r.repCode,toRegion:r.region||(regs.length&&!regs.includes(c.regionId)?regs[0]:c.regionId)||'UNASSIGNED',effectiveFrom:G4.today()},{id:job.approvalId||job.id});transferred++}
         updated++}
       if(Number.isFinite(r.lat)&&Number.isFinite(r.lng))G4.map&&G4.map.setLocation(c.code,{lat:r.lat,lng:r.lng,accuracy:null,source:'import'},job.id,true);
     });
@@ -6181,12 +6206,15 @@ function dashCard(){
   const sec=G4.sectorTargetInfo('RYD',m);const net=G4.netSales(m,mine||undefined);const tgt=G4.allRepsTarget?G4.allRepsTarget(m).amount:(mine?G4.targetFor(mine,m):sec.amount);   // GEN 4.3 (#13/D13.3)
   const tasks=G4.arr('tasks').filter(t=>t.status!=='done'&&G4.visible(t)).length;
   const health=G4.health&&G4.health.summary?G4.health.summary():{alerts:0};
+  // E2E-XL fix (#4): balance / collected of the representatives this user sees (as the sales cards), not the whole company
+  const allR=G4.reps(true),visR=mine?[]:allR.filter(r=>G4.visibleRep(r)).map(r=>String(r.code));
+  const scoped=f=>mine?f(mine):visR.length===allR.length?f(undefined):G4.round2(visR.reduce((a,c)=>a+(Number(f(c))||0),0));
   const k=[
     ['صافي المبيعات (بعد المرتجعات)',G4.fmt(net),'g4targets',''],
     ['تحقيق الهدف',tgt?(net/tgt*100).toFixed(1)+'%':'—','g4targets',''],
     ['المرتجعات هذا الشهر',G4.fmt(G4.returnsTotal(m,mine||undefined)),'g4ops:returns',''],
-    ['محصّل بعد الكشف',G4.fmt(O.collectedSince(mine||undefined)),'g4ops:collections',''],
-    ['الرصيد الحالي',G4.fmt(O.netBalance(mine||undefined)),'debts',''],
+    ['محصّل بعد الكشف',G4.fmt(scoped(O.collectedSince)),'g4ops:collections',''],
+    ['الرصيد الحالي',G4.fmt(scoped(O.netBalance)),'debts',''],
     ['مهام مفتوحة',tasks,'g4ops:tasks',''],
     ['طلبات تنتظر قرارك',pend,'approvals',pend?'warn':''],
     ...(G4.ledger&&(G4.can('sales','approve')||G4.can('collections','approve'))?[['إدخالات مناديب تنتظر الاعتماد',G4.ledger.pending().length,'g4ops:pending',G4.ledger.pending().length?'warn':'']]:[]),
@@ -7759,7 +7787,7 @@ function render(el){
     <p class="g4-muted">${rows.length} ${G4.t('صف')} · ${ms} ms${rows.length>500?' · '+G4.t('يُعرض أول 500 صف؛ الإجماليات والتصدير تشمل كل الصفوف.'):''}</p>
     <div class="tablewrap"><table><thead><tr>${d.cols.map(c=>`<th>${G4.t(c[1])}</th>`).join('')}</tr></thead><tbody>${rows.slice(0,500).map((r,i)=>`<tr ${r._src?`data-i="${i}" style="cursor:pointer"`:''}>${d.cols.map(([k,,type])=>`<td>${type==='num'?G4.fmt(r[k]):esc(r[k]??'')}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="${d.cols.length}">${G4.t('لا توجد بيانات لهذه الفلاتر.')}</td></tr>`}</tbody>
     ${Object.keys(tot).length?`<tfoot><tr>${d.cols.map(([k],i)=>`<td><b>${k in tot?G4.fmt(tot[k]):i===0?G4.t('الإجمالي'):''}</b></td>`).join('')}</tr></tfoot>`:''}</table></div>
-    ${(()=>{const s=d.summary(rows,f);return s.length?`<h3>${G4.t('ملخص')}</h3><table>${s.slice(0,40).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${typeof v==='number'?G4.fmt(v):esc(v)}</td></tr>`).join('')}</table>`:''})()}</div>`;
+    ${(()=>{const s=d.summary(rows,f);return s.length?`<h3>${G4.t('ملخص')}</h3><div class="tablewrap"><table>${s.slice(0,40).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${typeof v==='number'?G4.fmt(v):esc(v)}</td></tr>`).join('')}</table></div>`:''})()}</div>`;
   G4.$('g4RpId').onchange=e=>{st.id=e.target.value;render(el)};
   el.querySelectorAll('[data-f]').forEach(i=>{const ev=i.tagName==='INPUT'&&i.type!=='date'&&i.type!=='month'?'input':'change';let h;i.addEventListener(ev,()=>{clearTimeout(h);h=setTimeout(()=>{f[i.dataset.f]=i.value;if(i.dataset.f==='month'&&!/^\d{4}-\d{2}$/.test(f.month))f.month=G4.month();render(el);if(ev==='input'){const n=el.querySelector(`[data-f="${i.dataset.f}"]`);n.focus();n.setSelectionRange(n.value.length,n.value.length)}},ev==='input'?300:0)})});
   el.querySelectorAll('[data-i]').forEach(tr=>tr.onclick=()=>{const r=rows[+tr.dataset.i];if(r._row&&r._key)G4.drill(r.customer+' · '+G4.t(d.label),A.sourceOf(r._row,r._key==='notBought'?'neither':r._key),{note:G4.t('لا توجد سجلات في الفترة – وهذا سبب التصنيف')});else if(r._src&&r._src.type==='customer'&&G4.openStatement)G4.openStatement(r.code);else if(r._src)G4.recordDetails(r._src.type,r._src.rec)});
@@ -8595,6 +8623,10 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 
 </script>
 <script type="text/x-marami-deferred">
+// English dictionary – E2E-XL fixes (2026-12-05)
+G4.dict({'الملف فيه':'The file has','أوراق بيانات صالحة':'valid data sheets','المستخدمة':'used','لتغييرها افتح «تعديل الأعمدة».':'To change it, open "Edit columns".',
+'تغيير مندوب العميل':"Customer's representative changes",'يُسجَّل كنقل للعميل من اليوم':'recorded as a customer transfer from today',
+'رُفض ملف الاستيراد':'Import file rejected','العميل موجود الآن في قاعدة العملاء':'The customer now exists in the customer base'});
 // English dictionary – part A (short labels)
 G4.dict({
 'من':'from','صف':'Row','حفظ':'Save','عبر':'via','حذف':'Delete','نشط':'Active','عرض':'View','رفع':'Upload','ر.س':'SAR','كشف':'Statement','نمو':'Growth','خطة':'Plan','يوم':'Day','سجل':'Record','حتى':'until','فيه':'there is','إلى':'to','بحث':'Search','هدف':'Target','طلب':'Request','رفض':'Reject','كود':'Code','فشل':'Failed','شيك':'Cheque','سعر':'Price','خطأ':'Error','دخول':'Sign in','قطاع':'Sector','مركز':'Center','مرجع':'Reference','بدأت':'Started','مخطط':'Planned','تحقق':'Verified','مشرف':'Supervisor','رصيد':'Balance','عميل':'Customer','ريال':'SAR','مطعم':'Restaurant','أخرى':'Other','أداء':'Performance','متاح':'Available','رجوع':'Back','نشطة':'Active','الكل':'All','لشهر':'for month','محلي':'Local','جديد':'New','مكرر':'Duplicate','نقدي':'Cash','ساري':'In force','مقفل':'Locked','جملة':'Wholesale','سليم':'Healthy','مرامي':'MARAMI','جزئي:':'Partial:','معيار':'Standard','طباعة':'Print','تصدير':'Export','متوقف':'Stopped','محتمل':'Potential','تحديث':'Update','النمو':'Growth','الوصف':'Description','إجراء':'Action','كرنكل':'Cheese puffs','الصنف':'Item','الفرق':'Difference','زيارة':'Visit','الصور':'Photos','تجاري':'Commercial','تراجع':'Undo','مندوب':'Representative','الأحد':'Sunday','السبت':'Saturday','اتصال':'Call','الكود':'Code','متبقي':'Remaining','جزئية':'Partial','تاريخ':'Date','جديد،':'new,','مكرر،':'duplicate,','الهدف':'Target','مكتمل':'Completed','معتمد':'Approved','مرفوض':'Rejected','إلغاء':'Cancel','قراءة':'Read','مكتبة':'Library','موقوف':'Inactive','مؤرشف':'Archived','الاسم':'Name','تعديل':'Edit','إيقاف':'Deactivate','تفعيل':'Activate','الشهر':'Month','اعتمد':'Approved by','النوع':'Type','الطلب':'Request','السبب':'Reason','الدقة':'Accuracy','سيبقى':'will stay','محدّث':'Updated','الملف':'File','تحويل':'Transfer','منجزة':'Done','بموقع':'Located','تحذير':'Warning','الدور':'Role','مفعّل':'Active','إضافة':'Add','تذكرني':'Remember me','الرياض':'Riyadh','التالي':'Next','معتمدة':'Approved','مرفوضة':'Rejected','النطاق':'Scope','الموقع':'Location','النظام':'System','العميل':'Customer','المكون':'Component','اختيار':'Select','الفشار':'Popcorn','الجملة':'Wholesale','ملاحظة':'Note','إجمالي':'Total','العقود':'Contracts','الهاتف':'Phone','مبيعات':'Sales','الجوال':'Mobile','جديد و':'new and','الخميس':'Thursday','الجمعة':'Friday','واتساب':'WhatsApp','زيارات':'Visits','الشهر:':'Month:','فاتورة':'Invoice','المصدر':'Source','الصافي':'Net','الرصيد':'Balance','بحالة:':'with status:','السبب:':'Reason:','تم نقل':'Moved','تنبيه:':'Note:','محمّلة':'Loaded','تعديل…':'Edit…','الحالة':'Status','الخادم':'Server','القطاع':'Sector','موقوفة':'Inactive','بواسطة':'By','مُرحّل':'Carried forward','القيمة':'Value','القرار':'Decision','اعتماد':'Approve','المبلغ':'Amount','المرجع':'Reference','معاينة':'Preview','المهام':'Tasks','المهمة':'Task','متأخرة':'Overdue','مفتوحة':'Open','العبوة':'Pack','مؤشرات':'Indicators','البريد':'Email','الوحدة':'Module','مـرامـي':'MARAMI',
