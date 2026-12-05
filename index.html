@@ -294,17 +294,17 @@ footer{color:#7c8da2}
 
 </style><script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script><style>
 /* GEN 3 components (control center) in the current MARAMI colors */
-.gen3-ribbon{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px clamp(12px,2vw,28px);background:#102a4c;color:#e6c77f;border-bottom:1px solid rgba(214,183,102,.4);font-size:12px}
+.gen3-ribbon{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:7px clamp(12px,2vw,24px);background:#0c223d;color:#e6c77f;border-bottom:1px solid rgba(214,183,102,.32);font-size:12px}
 .gen3-ribbon>div{display:flex;align-items:center;gap:9px}.gen3-ribbon small{color:#c2d2e1}.gen3-ribbon-note{color:#c2d2e1}
 .gen3-pulse{width:8px;height:8px;border-radius:50%;background:#16834b;box-shadow:0 0 0 4px #16834b22}
-.wrap{max-width:1660px!important;padding:16px clamp(10px,2vw,25px) 32px!important}
-#nav{display:flex;gap:8px;padding:10px!important;border:1px solid #ffffffd9;border-radius:17px;background:#f7f9fce8!important;box-shadow:0 8px 24px #102a4c12;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
-#nav button{border:1px solid #dbe4ed!important;border-radius:11px!important;background:linear-gradient(145deg,#fff,#f0f4f8)!important;color:#173a5b!important;min-height:42px;padding:9px 13px!important;box-shadow:0 3px 8px #102a4c0d;transition:.18s ease}
-#nav button:hover{transform:translateY(-1px);border-color:#c9ad66!important}#nav button.on{background:linear-gradient(120deg,#081b32,#173b63)!important;color:#fff!important;border-color:#173b63!important;box-shadow:0 5px 13px #081b3226}
-.card{border:1px solid #dce4ed!important;border-radius:15px!important;box-shadow:0 7px 22px rgba(13,39,67,.055)!important}
-.btn{border-radius:10px!important;box-shadow:0 3px 8px #102a4c12;transition:.18s ease}.btn:hover{transform:translateY(-1px);filter:brightness(1.02)}
-input,select,textarea{border-radius:10px!important;border-color:#d3deea!important}input:focus,select:focus,textarea:focus{outline:2px solid #c8a34d55;border-color:#c8a34d!important}
-.tablewrap{border-radius:12px!important}th{background:linear-gradient(100deg,#081b32,#17436a)!important}
+.wrap{max-width:1660px;padding:14px clamp(10px,2vw,22px) 28px}
+#nav{display:flex;gap:8px;padding:10px;border:1px solid #d8e2ee;border-radius:14px;background:#ffffff;box-shadow:0 4px 16px rgba(16,42,76,.06)}
+#nav button{border:1px solid #dbe4ed;border-radius:10px;background:#fff;color:#173a5b;min-height:42px;padding:9px 13px;transition:background .16s ease,color .16s ease,border-color .16s ease,box-shadow .16s ease}
+#nav button:hover{border-color:#c9ad66;background:#f4f8fc}#nav button.on{background:linear-gradient(125deg,#091f3a,#173f6b);color:#fff;border-color:#173f6b;box-shadow:0 4px 12px rgba(8,27,50,.22)}
+.card{border:1px solid #d8e2ee;border-radius:14px;box-shadow:0 2px 10px rgba(13,39,67,.045)}
+.btn{border-radius:10px;box-shadow:0 2px 6px rgba(16,42,76,.08);transition:transform .14s ease,filter .14s ease,box-shadow .14s ease}.btn:hover{transform:translateY(-1px);filter:brightness(1.02)}
+input,select,textarea{border-radius:10px;border-color:#cfdbe8}input:focus,select:focus,textarea:focus{outline:2px solid rgba(200,163,77,.35);border-color:#c8a34d}
+.tablewrap{border-radius:12px}th{background:linear-gradient(100deg,#0a203a,#17436a)}
 .g3-hero{display:flex;justify-content:space-between;align-items:center;gap:20px;padding:clamp(18px,3vw,32px)!important;background:linear-gradient(115deg,#081b32,#173b63 62%,#102a4c)!important;color:white;overflow:hidden;position:relative;border:1px solid #244d70!important;min-height:220px}
 .g3-hero:after{content:"";position:absolute;width:360px;height:360px;border:1px solid #c8a34d38;border-radius:50%;left:-120px;top:-210px;box-shadow:0 0 0 25px #c8a34d09,0 0 0 60px #c8a34d08}
 .g3-hero-copy{position:relative;z-index:1;max-width:760px}.g3-kicker{font-size:10px;font-weight:900;letter-spacing:1.5px;color:#c8a34d}.g3-hero h1{font-size:clamp(23px,3vw,34px);margin:7px 0;color:#fff}.g3-hero p{max-width:730px;color:#d5e1ed;font-size:13px;margin:0 0 14px}.g3-hero-actions{display:flex;gap:8px;flex-wrap:wrap}.g3-hero .btn{background:linear-gradient(120deg,#c8a34d,#c8a34d)!important;color:#102a4c!important}.g3-hero .btn.alt{background:#ffffff18!important;color:#fff!important;border:1px solid #ffffff38!important}
@@ -464,12 +464,26 @@ html.mb-boot body{overflow:hidden}
 
 <main class="wrap"><div class="row" style="justify-content:space-between"><span class="tag" id="g4CustCount">قاعدة العملاء</span><span class="tag" id="saved">الحفظ المحلي مفعّل</span></div>
 <nav class="nav" id="nav"><button data-p="gen3" class="gen3-nav">مركز GEN 4</button><button class="on" data-p="home">لوحة القيادة</button><button data-p="customers">العملاء</button><button data-p="sales">المبيعات اليومية</button><button data-p="movement">حركة المبيعات</button><button data-p="visits">الزيارات اليومية</button><button data-p="debts">المديونيات</button><button data-p="reports">التقارير</button><button data-p="backup">النسخ الاحتياطي</button><button data-p="products">المنتجات والأسعار</button><button data-p="approvals">مركز الاعتماد</button><button data-p="sync">المزامنة والأجهزة</button><button data-p="company">بيانات الشركة</button><button data-p="engineering">تقرير التطوير وتقييم المهندس</button></nav>
-<section id="home" class="page"><div class="card"><h2>التنبيهات والملاحظات <span class="tag" id="alertCount">0</span></h2><div id="alertList" class="notice">لا توجد ملاحظات حاليًا.</div></div><div id="kpis" class="grid"></div><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(250px,1fr));margin-top:10px"><div class="card"><h2>أداء المناديب</h2><div id="bars"></div></div><div class="card"><h2>ملخص المناديب</h2><div id="reps"></div></div></div><div class="card"><h2>تفاصيل أداء كل مندوب</h2><div class="row" style="align-items:end;margin:10px 0"><div><label for="dashRepFilter">اختيار المندوب</label><select id="dashRepFilter" onchange="filterRepDashboard()"><option value="">كل المناديب</option></select></div><button class="btn alt" onclick="printRepDashboard()">طباعة أداء المندوب</button><button class="btn alt" onclick="exportRepDashboardCSV()">تصدير أداء المندوب Excel / CSV</button></div><div class="mut" id="dashRepExportHint">اختر مندوبًا لطباعة أو تصدير تقريره باسمه، أو اترك الاختيار على كل المناديب.</div><div class="tablewrap"><table><thead><tr><th>المندوب</th><th>المستهدف</th><th>المبيعات</th><th>التحقيق</th><th>المتبقي</th><th>عدد الفواتير</th><th>زيارات مخططة</th><th>زيارات مكتملة</th><th>المطلوب يوميًا لتحقيق الهدف</th></tr></thead><tbody id="repDashboardRows"></tbody></table></div></div>
-<div class="card" id="g2Dashboard"><h2>GEN 2 – فصل الأداء الرسمي عن العمليات المعلقة</h2><div class="grid" id="g2DashMetrics"></div><div class="notice">الأرقام الرسمية في النظام الأساسي موروثة من بيانات النسخة المرجعية. الطلبات الجديدة في مركز الاعتماد لا تُضاف إليها قبل الاعتماد.</div><button class="btn" onclick="g2Go('approvals')">فتح مركز الاعتماد</button></div></section>
+<section id="home" class="page">
+<div class="m-quickbar" id="mQuickActions" role="region" aria-label="إجراءات سريعة">
+  <span class="m-quickbar-label">إجراءات سريعة</span>
+  <div class="m-quickbar-btns">
+    <button type="button" class="btn" data-qa="addCustomer">＋ إضافة عميل</button>
+    <button type="button" class="btn alt" data-qa="addSale">＋ تسجيل مبيعة</button>
+    <button type="button" class="btn alt" data-qa="addCol">＋ تسجيل تحصيل</button>
+    <button type="button" class="btn alt" data-qa="addVisit">＋ تسجيل زيارة</button>
+    <button type="button" class="btn alt" data-qa="reports">عرض التقارير</button>
+  </div>
+</div>
+<div class="m-alert-strip card"><div class="m-alert-head"><strong>التنبيهات والملاحظات</strong> <span class="tag" id="alertCount">0</span></div><div id="alertList" class="m-alert-body">لا توجد ملاحظات حاليًا.</div></div>
+<div id="kpis" class="grid m-kpi-grid"></div>
+<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr));margin-top:12px"><div class="card"><h2>أداء المناديب</h2><div id="bars"></div></div><div class="card"><h2>ملخص المناديب</h2><div id="reps"></div></div></div>
+<div class="card"><h2>تفاصيل أداء كل مندوب</h2><div class="row" style="align-items:end;margin:10px 0"><div><label for="dashRepFilter">اختيار المندوب</label><select id="dashRepFilter" onchange="filterRepDashboard()"><option value="">كل المناديب</option></select></div><button class="btn alt" onclick="printRepDashboard()">طباعة التقرير</button><button class="btn alt" onclick="exportRepDashboardCSV()">تصدير Excel / CSV</button></div><div class="mut" id="dashRepExportHint">اختر مندوبًا لطباعة أو تصدير تقريره باسمه، أو اترك الاختيار على كل المناديب.</div><div class="tablewrap"><table><thead><tr><th>المندوب</th><th>المستهدف</th><th>المبيعات</th><th>التحقيق</th><th>المتبقي</th><th>عدد الفواتير</th><th>زيارات مخططة</th><th>زيارات مكتملة</th><th>المطلوب يوميًا لتحقيق الهدف</th></tr></thead><tbody id="repDashboardRows"></tbody></table></div></div>
+<details class="card m-legacy-details" id="g2Dashboard"><summary style="cursor:pointer;font-weight:700;color:var(--n);list-style:none;display:flex;justify-content:space-between;align-items:center"><span>ملخص العمليات المعلقة وفصل الأداء الرسمي</span><span class="tag">عرض / إخفاء</span></summary><div style="margin-top:12px"><div class="grid" id="g2DashMetrics"></div><div class="notice">الأرقام الرسمية في النظام الأساسي منفصلة عن الطلبات المعلقة ولا تتأثر قبل الاعتماد.</div><button class="btn" onclick="g2Go('approvals')">فتح مركز الاعتماد</button></div></details></section>
 <section id="gen3" class="page hidden">
  <div class="g3-hero card">
   <div class="g3-hero-copy"><span class="g3-kicker">NEXT GENERATION · MANAGEMENT COMMAND</span><h1>مركز التحكم الذكي</h1><p>منظومة واحدة تربط بيانات العملاء والمبيعات والزيارات والمديونيات والأهداف والتقارير. هذه شاشة GEN 3 الجديدة فوق المحرك الوظيفي المرجعي، مع إظهار صريح لما هو منفذ وما يحتاج بناءً واختباراً.</p><div class="g3-hero-actions"><button class="btn" onclick="g3RunDiagnostics()">تشغيل فحص سلامة البيانات</button><button class="btn alt" onclick="g3ExportDiagnostics()">تصدير تقرير الفحص</button></div></div>
-  <div class="g3-hero-orb"><div class="g3-orb-core">G3</div><span>CONTROL</span><span>CENTER</span></div>
+  <div class="g3-hero-orb"><div class="g3-orb-core">G4</div><span>CONTROL</span><span>CENTER</span></div>
  </div>
  <div class="g3-status-grid" id="g3StatusGrid"></div>
  <div class="g3-section-head"><div><span class="g3-kicker">CONNECTED WORKSPACE</span><h2>الوحدات التشغيلية</h2></div><span class="g3-section-caption">انتقل مباشرة إلى أي وحدة</span></div>
@@ -496,15 +510,31 @@ html.mb-boot body{overflow:hidden}
 </section>
 <section id="customers" class="page hidden">
   <div class="customer-toolbar row" style="justify-content:space-between;align-items:center">
-    <div class="row">
-      <button class="btn" onclick="newCustomer()">＋ عميل جديد</button>
-      <button class="btn alt" onclick="editCustomerFocus()">✎ تعديل البيانات</button>
-      <button class="btn del" onclick="deleteCustomerFocus()">حذف</button>
-      <button class="btn alt" onclick="printCustomer()">طباعة</button>
+    <div class="row" style="align-items:center;gap:8px">
+      <button class="btn" onclick="newCustomer()">＋ إضافة عميل</button>
+      <button class="btn alt" onclick="printCustomer()">طباعة الملف</button>
       <button class="btn alt" onclick="exportCustomers()">تصدير</button>
       <label class="btn alt customer-import-label">استيراد<input id="customerImportFile" type="file" accept=".json,.csv,.xlsx,.xls,.pdf" onchange="importCustomers(event)" hidden></label>
+      <button class="btn del" onclick="deleteCustomerFocus()">أرشفة العميل</button>
     </div>
-    <div><b>قاعدة العملاء</b> <span id="count" class="tag"></span></div>
+    <div style="display:flex;align-items:center;gap:6px"><b>قاعدة العملاء</b> <span id="count" class="tag"></span></div>
+  </div>
+  <div id="newCustomerModal" class="card m-inline-panel hidden" role="region" aria-labelledby="newCustomerTitle">
+    <div class="m-inline-head">
+      <div><h3 id="newCustomerTitle" style="margin:0">إضافة عميل جديد</h3><small class="mut">أدخل البيانات الأساسية مباشرة هنا بدون نافذة منبثقة، ثم احفظ.</small></div>
+      <button type="button" class="btn alt" onclick="closeNewCustomer()">إغلاق</button>
+    </div>
+    <div class="g4-form" style="margin-top:10px">
+      <div><label for="newCustomerName">اسم العميل *</label><input id="newCustomerName" autocomplete="organization" placeholder="اكتب اسم العميل"></div>
+      <div><label for="newCustomerCode">كود العميل *</label><input id="newCustomerCode" placeholder="اكتب كود العميل"></div>
+      <div><label for="newCustomerRep">المندوب المسؤول *</label><select id="newCustomerRep"></select></div>
+      <div><label for="newCustomerPhone">رقم الهاتف (اختياري)</label><input id="newCustomerPhone" placeholder="05xxxxxxxx"></div>
+      <div><label for="newCustomerLocation">الموقع / الحي (اختياري)</label><input id="newCustomerLocation" placeholder="المنطقة أو العنوان"></div>
+    </div>
+    <div class="row" style="justify-content:flex-start;margin-top:12px">
+      <button class="btn" onclick="createCustomerFromForm()">حفظ وإضافة العميل</button>
+      <button class="btn alt" onclick="closeNewCustomer()">إلغاء</button>
+    </div>
   </div>
   <div class="customer-layout customer-v13-layout">
     <aside class="card customer-directory">
@@ -749,9 +779,18 @@ function openC(code){
  chosen=code; drawList(); const c=C(code); if(!c)return;
  const m=customerMetric(c);
  let cb=null;try{cb=typeof G4!=='undefined'&&G4.cardBalance&&G4.ledger&&G4.ledger.state?G4.cardBalance(c.code,m.debt):null}catch(e){console.warn('card balance',e);cb=null}   // GEN 4.3 (#3)
+ const safeCode=String(c.code).replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+ const canCol=typeof G4!=='undefined'&&G4.can&&G4.can('collections','add',G4.custScope?G4.custScope(c):null);
+ const canVis=typeof G4!=='undefined'&&G4.can&&G4.can('visits','add',G4.custScope?G4.custScope(c):null);
+ const canStmt=typeof G4!=='undefined'&&G4.openStatement&&G4.can&&G4.can('outstanding','view');
  $('detail').innerHTML=`<div class="customer-head">
    <div><h2>${esc(c.name)}</h2><div class="customer-meta"><span class="tag">${esc(c.code)}</span><span class="tag">كود النظام: ${esc(c.systemCode||c.code)}</span><span class="tag">${esc(repLabel(c.repCode,c.rep,true))}</span><span class="tag">أيام الزيارة: ${esc(c.visitDays||'غير محدد')}</span></div></div>
-   <span class="customer-status">${esc(c.status||'نشط')}</span>
+   <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+     <span class="customer-status">${esc(c.status||'نشط')}</span>
+     ${canCol?`<button type="button" class="btn alt" onclick="G4.openCollectionFor&&G4.openCollectionFor('${safeCode}')">تسجيل تحصيل</button>`:''}
+     ${canVis?`<button type="button" class="btn alt" onclick="G4.openVisitFor&&G4.openVisitFor('${safeCode}')">تسجيل زيارة</button>`:''}
+     ${canStmt?`<button type="button" class="btn alt" onclick="G4.openStatement('${safeCode}')">كشف الحساب</button>`:''}
+   </div>
  </div>
  <div class="customer-summary">
    <div class="mini"><span class="mut">إجمالي المبيعات المسجلة</span><b>${fmt(m.sales)}</b></div>
@@ -770,7 +809,7 @@ function openC(code){
    <div><label>اسم العميل</label><input id="f-name" value="${esc(c.name)}"></div>
   </div>
   <label>ملاحظات</label><textarea class="customer-notes" id="f-notes">${esc(c.notes||'')}</textarea>
-  <div class="customer-save-row"><button class="btn" onclick="saveFields()">حفظ بيانات العميل</button></div>
+  <div class="customer-save-row"><button class="btn" onclick="saveFields()">حفظ التعديلات</button></div>
  </div>
  <div id="t-photos" class="hidden"><h3>صور المحل والرف والعرض</h3>${upload('photos','image/*')}${files(c,'photos')}</div>
  <div id="t-docs" class="hidden"><h3>الرخصة والسجل التجاري والرقم الضريبي</h3>${upload('docs','.pdf,.jpg,.jpeg,.png')}${files(c,'docs')}</div>
@@ -779,7 +818,7 @@ function openC(code){
 }
 function field(l,k,v){return `<div><label>${l}</label><input id="f-${k}" value="${esc(v)}"></div>`}
 function tab(t,b){document.querySelectorAll('[id^=t-]').forEach(x=>x.classList.add('hidden'));$('t-'+t).classList.remove('hidden');document.querySelectorAll('.tabs button').forEach(x=>x.classList.remove('on'));b.classList.add('on')}
-function saveFields(){let c=C(chosen);['location','phone','discount','creditLimit','branches','paymentMethod','paymentType','accountantPhone','customerPhone','supplyType','items'].forEach(k=>c[k]=$('f-'+k).value);c.status=$('f-status').value;c.notes=$('f-notes').value;c.customerType=$('f-customerType').value;c.visitDays=$('f-visitDays').value;c.name=$('f-name').value.trim()||c.name;let rep=db.reps.find(r=>String(r.code)===String($('f-repCode').value));if(rep){c.repCode=rep.code;c.rep=rep.name;}save();openC(c.code)}
+function saveFields(){let c=C(chosen);['location','phone','discount','creditLimit','branches','paymentMethod','paymentType','accountantPhone','customerPhone','supplyType','items'].forEach(k=>c[k]=$('f-'+k).value);c.status=$('f-status').value;c.notes=$('f-notes').value;c.customerType=$('f-customerType').value;c.visitDays=$('f-visitDays').value;c.name=$('f-name').value.trim()||c.name;let rep=db.reps.find(r=>String(r.code)===String($('f-repCode').value));if(rep){c.repCode=rep.code;c.rep=rep.name;}save();openC(c.code);if(typeof G4!=='undefined'&&G4.toast)G4.toast(G4.t('تم حفظ بيانات العميل'),'ok')}
 function growth(c){let a=+c.sales2025,b=+c.sales2026;if(!a)return'أدخل إجمالي مبيعات 2025 و2026 لحساب النمو.';let p=(b-a)/a*100;return`مبيعات 2025 ${fmt(a)} | 2026 ${fmt(b)} | ${p>=0?'نمو':'تراجع'} ${Math.abs(p).toFixed(1)}%`}
 function saveGrowth(){let c=C(chosen);c.sales2025=$('f-y25').value;c.sales2026=$('f-y26').value;save();openC(c.code);tab('growth',document.querySelectorAll('.tabs button')[4])}
 function upload(k,a){return `<div class="filebox"><input type="file" accept="${a}" multiple onchange="attachMany(event,'${k}')"><small class="mut">يمكن رفع أكثر من ملف.</small></div>`}
@@ -788,12 +827,19 @@ function attachMany(e,k){[...e.target.files].forEach(f=>attachBlob(f,k));e.targe
 function attachBlob(file,k){let r=new FileReader();r.onload=()=>{let c=C(chosen);c.files=c.files||[];c.files.push({id:Date.now()+Math.random(),kind:k,name:file.name,data:r.result});save();openC(c.code)};r.readAsDataURL(file)}
 function removeF(code,id){let c=C(code);c.files=c.files.filter(f=>String(f.id)!==String(id));save();openC(code)}
 
-function newCustomer(){const modal=$('newCustomerModal');if(!modal)return alert('تعذر فتح نموذج إضافة العميل.');$('newCustomerName').value='';$('newCustomerCode').value='';$('newCustomerRep').innerHTML=db.reps.map(r=>`<option value="${esc(r.code)}">${esc(r.name)} (${esc(r.code)})</option>`).join('');modal.classList.remove('hidden');$('newCustomerName').focus()}
+function maramiPrintHtml(html){
+ let fr=document.getElementById('maramiPrintFrame');if(fr)fr.remove();
+ fr=document.createElement('iframe');fr.id='maramiPrintFrame';fr.style.cssText='position:fixed;width:0;height:0;border:0;left:-9999px';
+ document.body.appendChild(fr);
+ const d=fr.contentWindow.document;d.open();d.write(html);d.close();
+ setTimeout(()=>{try{fr.contentWindow.focus();fr.contentWindow.print()}catch(e){console.error('print failed',e)}},150);
+}
+function newCustomer(){const panel=$('newCustomerModal');if(!panel)return alert('تعذر فتح نموذج إضافة العميل.');const opening=panel.classList.contains('hidden');if(!opening){panel.classList.add('hidden');return}$('newCustomerName').value='';$('newCustomerCode').value='';if($('newCustomerPhone'))$('newCustomerPhone').value='';if($('newCustomerLocation'))$('newCustomerLocation').value='';$('newCustomerRep').innerHTML=db.reps.map(r=>`<option value="${esc(r.code)}">${esc(r.name)} (${esc(r.code)})</option>`).join('');panel.classList.remove('hidden');panel.scrollIntoView({behavior:'smooth',block:'nearest'});$('newCustomerName').focus()}
 function closeNewCustomer(){ $('newCustomerModal')?.classList.add('hidden') }
-function createCustomerFromForm(){const name=$('newCustomerName').value.trim(),code=$('newCustomerCode').value.trim(),rep=db.reps.find(r=>String(r.code)===String($('newCustomerRep').value));if(!name||!code||!rep)return alert('أكمل اسم العميل والكود واختر المندوب.');if(db.customers.some(c=>String(c.code)===code))return alert('كود العميل موجود بالفعل.');const c={code,systemCode:code,name,rep:rep.name,repCode:rep.code,visitDays:'',location:'',phone:'',discount:'',creditLimit:'',branches:'',paymentMethod:'',paymentType:'',accountantPhone:'',customerPhone:'',supplyType:'',items:'',notes:'',status:'نشط',customerType:'تجاري',sales2025:'',sales2026:'',files:[]};db.customers.push(c);save();closeNewCustomer();$('q').value='';$('filter').value='';$('customerStatusFilter').value='';openC(c.code)}
+function createCustomerFromForm(){const name=$('newCustomerName').value.trim(),code=$('newCustomerCode').value.trim(),rep=db.reps.find(r=>String(r.code)===String($('newCustomerRep').value));const phone=$('newCustomerPhone')?$('newCustomerPhone').value.trim():'';const location=$('newCustomerLocation')?$('newCustomerLocation').value.trim():'';if(!name||!code||!rep)return alert('أكمل اسم العميل والكود واختر المندوب.');if(db.customers.some(c=>String(c.code)===code))return alert('كود العميل موجود بالفعل.');const c={code,systemCode:code,name,rep:rep.name,repCode:rep.code,visitDays:'',location,phone,discount:'',creditLimit:'',branches:'',paymentMethod:'',paymentType:'',accountantPhone:'',customerPhone:phone,supplyType:'',items:'',notes:'',status:'نشط',customerType:'تجاري',sales2025:'',sales2026:'',files:[]};db.customers.push(c);save();closeNewCustomer();$('q').value='';$('filter').value='';$('customerStatusFilter').value='';openC(c.code);if(typeof G4!=='undefined'&&G4.toast)G4.toast(G4.t('تمت إضافة العميل'),'ok')}
 function editCustomerFocus(){if(!chosen)return alert('اختر عميلًا أولًا.');openC(chosen);$('detail').scrollIntoView({behavior:'smooth',block:'start'});}
 function deleteCustomerFocus(){if(!chosen)return alert('اختر عميلًا أولًا.');const c=C(chosen);if(!confirm('حذف العميل '+c.name+' من قاعدة العملاء؟'))return;db.customers=db.customers.filter(x=>x.code!==chosen);chosen=null;save();$('detail').innerHTML='<h2>اختر عميلًا من القائمة</h2>';}
-function printCustomer(){if(!chosen)return alert('اختر عميلًا أولًا.');const w=window.open('','_blank');if(!w)return alert('اسمح بالنوافذ المنبثقة للطباعة.');w.document.write('<html dir="rtl"><meta charset="utf-8"><title>ملف العميل</title><body style="font-family:Tahoma;padding:25px">'+$('detail').innerHTML+'</body></html>');w.document.close();w.print();}
+function printCustomer(){if(!chosen)return alert('اختر عميلًا أولًا.');maramiPrintHtml('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>ملف العميل</title><style>body{font-family:Tahoma,Arial,sans-serif;padding:24px;color:#17263b}button{display:none!important}input,select,textarea{border:1px solid #cbd5e1;padding:6px;border-radius:6px}</style></head><body>'+$('detail').innerHTML+'</body></html>');}
 function exportCustomers(){
  const cols=[['code','كود العميل'],['name','اسم العميل'],['rep','المندوب'],['repCode','كود المندوب'],['sourceCode','الكود السابق'],['location','الموقع'],['phone','الهاتف'],['customerPhone','هاتف العميل'],['accountantPhone','هاتف المحاسب'],['discount','نسبة الخصم'],['creditLimit','حد المديونية'],['status','حالة العميل'],['branches','عدد الفروع'],['paymentMethod','طريقة السداد'],['paymentType','نوع السداد'],['supplyType','نوع التوريد'],['items','الأصناف'],['visitDays','أيام الزيارة'],['notes','ملاحظات']];
  const rows=db.customers.map(c=>cols.map(([key])=>Array.isArray(c[key])?c[key].join('، '):(c[key]??'')));
@@ -1041,8 +1087,7 @@ function printDailyVisits(){
  const data=dailyVisitExportRows();if(!data)return;
  const escPrint=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const rows=data.rows.map(r=>'<tr>'+r.map(v=>'<td>'+escPrint(v)+'</td>').join('')+'</tr>').join('');
- const w=window.open('','_blank');if(!w){alert('المتصفح منع نافذة الطباعة. اسمح بالنوافذ المنبثقة ثم أعد المحاولة.');return;}
- w.document.write('<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>زيارات '+escPrint(data.repName)+'</title><style>body{font-family:Arial,sans-serif;padding:20px;color:#17233b}h2{text-align:center}table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #999;padding:7px;text-align:right}th{background:#eee}.meta{margin:12px 0}@media print{button{display:none}}</style><h2>مرامي للصناعات الغذائية – تقرير الزيارات اليومية</h2><div class="meta">المندوب: '+escPrint(data.repName)+' ('+escPrint(data.repCode)+') | التاريخ: '+escPrint(data.day)+' | عدد الزيارات: '+data.rows.length+'</div><table><thead><tr><th>كود العميل</th><th>اسم العميل</th><th>المندوب</th><th>الهاتف</th><th>موقع العميل</th><th>حالة الزيارة</th><th>موقع الزيارة الفعلي</th><th>ملاحظات</th></tr></thead><tbody>'+rows+'</tbody></table><script>window.onload=function(){window.print()}<\/script></html>');w.document.close();
+ maramiPrintHtml('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>زيارات '+escPrint(data.repName)+'</title><style>body{font-family:Arial,sans-serif;padding:20px;color:#17233b}h2{text-align:center}table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #999;padding:7px;text-align:right}th{background:#eee}.meta{margin:12px 0}</style></head><body><h2>مرامي للصناعات الغذائية – تقرير الزيارات اليومية</h2><div class="meta">المندوب: '+escPrint(data.repName)+' ('+escPrint(data.repCode)+') | التاريخ: '+escPrint(data.day)+' | عدد الزيارات: '+data.rows.length+'</div><table><thead><tr><th>كود العميل</th><th>اسم العميل</th><th>المندوب</th><th>الهاتف</th><th>موقع العميل</th><th>حالة الزيارة</th><th>موقع الزيارة الفعلي</th><th>ملاحظات</th></tr></thead><tbody>'+rows+'</tbody></table></body></html>');
 }
 function markAllDailyDone(){
  if(!$('visitRep').value){alert('اختر المندوب أولًا.');return;}
@@ -1103,7 +1148,7 @@ function filteredRepDashboardRows(){const all=window.repDashboardRows||[];const 
 function filterRepDashboard(){const rows=filteredRepDashboardRows();if($('repDashboardRows'))$('repDashboardRows').innerHTML=rows.map(x=>`<tr onclick="goCustomers('${x.r.code}')" style="cursor:pointer"><td>${esc(x.r.name)} (${esc(x.r.code)})</td><td>${fmt(x.t)}</td><td>${fmt(x.s)}</td><td>${x.p.toFixed(1)}%</td><td>${fmt(x.remaining)}</td><td>${x.invoices}</td><td>${x.plannedVisits}</td><td>${x.visits}</td><td>${fmt(x.remaining/Math.max(1,officialPeriodProgress(localISODate()).remaining))}</td></tr>`).join('')||'<tr><td colspan="9">لا توجد بيانات لهذا المندوب.</td></tr>';const selected=rows.length===1?rows[0].r.name:'كل المناديب';if($('dashRepExportHint'))$('dashRepExportHint').textContent='التقرير المحدد: '+selected+' | '+rows.length+' مندوب';}
 function repDashboardExportData(){const rows=filteredRepDashboardRows();if(!rows.length){alert('لا توجد بيانات للتصدير.');return null;}return {name:rows.length===1?rows[0].r.name:'كل المناديب',month:monthKey(localISODate()),rows:rows.map(x=>[x.r.name,x.r.code,x.t,x.s,x.p.toFixed(1)+'%',x.remaining,x.invoices,x.plannedVisits,x.visits,(x.remaining/Math.max(1,officialPeriodProgress(localISODate()).remaining)).toFixed(2)])};}
 function exportRepDashboardCSV(){const d=repDashboardExportData();if(!d)return;const headers=['اسم المندوب','كود المندوب','المستهدف','المبيعات','نسبة التحقيق','المتبقي','عدد الفواتير','زيارات مخططة','زيارات مكتملة','المطلوب يوميًا لتحقيق الهدف'];const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';const csv='\ufeff'+[headers,...d.rows].map(r=>r.map(q).join(',')).join('\r\n');const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`أداء_${d.name}_${d.month}.csv`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);}
-function printRepDashboard(){const d=repDashboardExportData();if(!d)return;const escP=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const headers=['المندوب','الكود','المستهدف','المبيعات','التحقيق','المتبقي','الفواتير','زيارات مخططة','زيارات مكتملة','المطلوب يوميًا'];const body=d.rows.map(r=>'<tr>'+r.map(v=>'<td>'+escP(v)+'</td>').join('')+'</tr>').join('');const w=window.open('','_blank');if(!w){alert('اسمح بالنوافذ المنبثقة للطباعة ثم أعد المحاولة.');return;}w.document.write('<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>أداء '+escP(d.name)+'</title><style>body{font-family:Arial;padding:24px;color:#17233b}h2{text-align:center}table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #999;padding:8px;text-align:center}th{background:#eee}</style><h2>مرامي للصناعات الغذائية – تقرير أداء المناديب</h2><p>المندوب: '+escP(d.name)+' | الشهر: '+escP(d.month)+'</p><table><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+body+'</tbody></table><script>window.onload=function(){window.print()}<\/script></html>');w.document.close();}
+function printRepDashboard(){const d=repDashboardExportData();if(!d)return;const escP=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const headers=['المندوب','الكود','المستهدف','المبيعات','التحقيق','المتبقي','الفواتير','زيارات مخططة','زيارات مكتملة','المطلوب يوميًا'];const body=d.rows.map(r=>'<tr>'+r.map(v=>'<td>'+escP(v)+'</td>').join('')+'</tr>').join('');maramiPrintHtml('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>أداء '+escP(d.name)+'</title><style>body{font-family:Arial;padding:24px;color:#17233b}h2{text-align:center}table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #999;padding:8px;text-align:center}th{background:#eee}</style></head><body><h2>مرامي للصناعات الغذائية – تقرير أداء المناديب</h2><p>المندوب: '+escP(d.name)+' | الشهر: '+escP(d.month)+'</p><table><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+body+'</tbody></table></body></html>');}
 function monthKey(d){return String(d||localISODate()).slice(0,7)}
 function repMonthSales(code,m){return db.sales.filter(x=>saleRepCode(x)===String(code)&&String(x.date||'').slice(0,7)===m&&isOfficialRecordDate(x.date)).reduce((s,x)=>s+(Number(x.amount)||0),0)}
 function repMonthInvoices(code,m){return db.sales.filter(x=>saleRepCode(x)===String(code)&&String(x.date||'').slice(0,7)===m&&isOfficialRecordDate(x.date)).reduce((s,x)=>s+saleInvoiceCount(x),0)}
@@ -1115,11 +1160,20 @@ function drawDashboard(){
  const target=TG?TG.amount:db.reps.reduce((s,r)=>s+(G4T(r,typeof m!=='undefined'?m:undefined)),0),sales=SF?SF.net:db.reps.reduce((s,r)=>s+repMonthSales(r.code,m),0),pct=target?sales/target*100:0,gap=target-sales;
  const period=officialPeriodProgress(today),day=period.elapsed,days=period.total;
  const cumulativeTarget=target*day/Math.max(1,days),cumulativePct=cumulativeTarget?sales/cumulativeTarget*100:0;
- const kpis=[['الهدف الشهري',fmt(target),'customers'],['المبيعات المحققة',fmt(sales),'sales'],['نسبة التحقيق',pct.toFixed(1)+'%','sales'],[gap>=0?'الفجوة عن الهدف':'الفائض عن الهدف',fmt(Math.abs(gap)),'customers'],['الهدف التراكمي حتى اليوم',fmt(cumulativeTarget),'sales'],['تحقيق الهدف التراكمي',cumulativePct.toFixed(1)+'%','sales']];
- $('kpis').innerHTML=kpis.map((x,i)=>`<div class="card" role="button" tabindex="0" onclick="${i===0||i===3?"goCustomers()":"document.querySelector('[data-p=\'sales\']').click()"}" style="cursor:pointer"><div class="mut">${x[0]}</div><div class="val">${x[1]}</div><small class="mut">اضغط لعرض التفاصيل</small></div>`).join('');
- const visitStats=dailyVisitStats(m); kpis.push(['الزيارات المخططة هذا الشهر',visitStats.planned+' زيارة','visits'],['الزيارات المكتملة هذا الشهر',visitStats.completed+' زيارة','visits']); $('kpis').innerHTML=kpis.map((x,i)=>`<div class="card" role="button" tabindex="0" onclick="${i===0||i===3?"goCustomers()":i>=6?"document.querySelector('[data-p=\\'visits\\']').click()":"document.querySelector('[data-p=\\'sales\\']').click()"}" style="cursor:pointer"><div class="mut">${x[0]}</div><div class="val">${x[1]}</div><small class="mut">اضغط لعرض التفاصيل</small></div>`).join('');
- if(TG){const c=[...$('kpis').querySelectorAll('.card')].find(x=>(x.querySelector('.mut')||{}).textContent==='الهدف الشهري');const sm=c&&c.querySelector('small');if(sm)sm.textContent=TG.source==='set'?'هدف القطاع':TG.source==='rep'?'هدفك الشهري':TG.source==='reps'?'مجموع أهداف مندوبيك':'مجموع أهداف المناديب'}
- $('kpis').insertAdjacentHTML('beforeend',`<div class="card" role="button" tabindex="0" onclick="document.querySelector('[data-p=\'debts\']').click()" style="cursor:pointer"><div class="mut">المديونيات – Outstanding</div><div class="val">${fmt(db.debts.filter(d=>d.outstandingImport!==false).reduce((a,d)=>a+(+d.amount||0),0))}</div><small class="mut">اضغط لعرض تفاصيل الفواتير حسب العميل</small></div>`);
+ const visitStats=dailyVisitStats(m);
+ const debtTotal=db.debts.filter(d=>d.outstandingImport!==false).reduce((a,d)=>a+(+d.amount||0),0);
+ const targetSub=TG?(TG.source==='set'?'هدف القطاع':TG.source==='rep'?'هدفك الشهري':TG.source==='reps'?'مجموع أهداف مندوبيك':'مجموع أهداف المناديب'):'مجموع أهداف المناديب';
+ const cards=[
+   {l:'الهدف الشهري',v:fmt(target),sub:targetSub,go:"document.querySelector('[data-p=\\'g4targets\\']')?.click()||goCustomers()",acc:'navy'},
+   {l:'المبيعات المحققة',v:fmt(sales),sub:'صافي مبيعات الشهر',go:"document.querySelector('[data-p=\\'sales\\']').click()",acc:'navy'},
+   {l:'نسبة التحقيق',v:pct.toFixed(1)+'%',sub:'من الهدف الشهري',go:"document.querySelector('[data-p=\\'sales\\']').click()",acc:pct>=100?'ok':pct>=60?'gold':'warn'},
+   {l:gap>=0?'المتبقي للهدف':'الفائض عن الهدف',v:fmt(Math.abs(gap)),sub:gap>=0?'الفجوة الحالية':'فوق الهدف',go:"document.querySelector('[data-p=\\'g4targets\\']')?.click()||goCustomers()",acc:gap>0?'warn':'ok'},
+   {l:'الهدف التراكمي حتى اليوم',v:fmt(cumulativeTarget),sub:`${(window.G4&&G4.lang&&G4.lang()==='en')?'Day':'يوم'} ${day} / ${days}`,go:"document.querySelector('[data-p=\\'sales\\']').click()",acc:'navy'},
+   {l:'تحقيق الهدف التراكمي',v:cumulativePct.toFixed(1)+'%',sub:'الأداء حتى اليوم',go:"document.querySelector('[data-p=\\'sales\\']').click()",acc:cumulativePct>=100?'ok':'gold'},
+   {l:'الزيارات هذا الشهر',v:`${visitStats.completed} / ${visitStats.planned}`,sub:'مكتملة من المخطط',go:"document.querySelector('[data-p=\\'g4visits\\']')?.click()||document.querySelector('[data-p=\\'visits\\']').click()",acc:'ok'},
+   {l:'إجمالي المديونيات',v:fmt(debtTotal),sub:'فواتير Outstanding المفتوحة',go:"document.querySelector('[data-p=\\'g4ar\\']')?.click()||document.querySelector('[data-p=\\'debts\\']').click()",acc:debtTotal>0?'gold':'ok'}
+ ];
+ $('kpis').innerHTML=cards.map(x=>`<div class="card m-kpi-card m-acc-${x.acc}" role="button" tabindex="0" onclick="${x.go}"><div class="mut">${x.l}</div><div class="val">${x.v}</div><small class="mut">${x.sub}</small></div>`).join('');
  const rows=[...(typeof G4!=='undefined'&&G4.visibleRep?(db.reps||[]).filter(G4.visibleRep):(db.reps||[])),...(SF?SF.unknownReps.map(c=>({code:c,name:'مندوب غير معرّف',unknown:true})):[])].map(r=>{let t=G4T(r,typeof m!=='undefined'?m:undefined),s=repMonthSales(r.code,m),p=t?s/t*100:0,ct=t*day/days,remaining=Math.max(0,t-s),invoices=repMonthInvoices(r.code,m),visits=dailyVisitStats(m,r.code).completed,plannedVisits=dailyVisitStats(m,r.code).planned;return {r,t,s,p,ct,remaining,invoices,visits,plannedVisits}});
  $('bars').innerHTML=rows.map(x=>`<div style="margin:10px 0;cursor:pointer" onclick="goCustomers('${x.r.code}')"><div style="display:flex;justify-content:space-between"><b>${esc(x.r.name)}</b><span>${x.p.toFixed(1)}%</span></div><div style="height:9px;background:#e8edf3;border-radius:9px;overflow:hidden"><div style="height:100%;width:${Math.min(100,x.p)}%;background:${x.p>=100?'#23865b':'#c29b45'}"></div></div><small class="mut">${fmt(x.s)} من ${fmt(x.t)}</small></div>`).join('');
  $('reps').innerHTML=rows.map(x=>`<div class="item" onclick="goCustomers('${x.r.code}')"><b>${esc(x.r.name)}</b><small>هدف تراكمي ${fmt(x.ct)} | مبيعات ${fmt(x.s)} | متبقي ${fmt(x.remaining)}</small></div>`).join('');
@@ -1463,7 +1517,7 @@ function copyEngineerBrief(){
  if(navigator.clipboard?.writeText)navigator.clipboard.writeText(t).then(()=>alert('تم نسخ ملخص التكليف.')).catch(()=>prompt('انسخ النص التالي:',t));else prompt('انسخ النص التالي:',t);
 }
 
-</script><div id="newCustomerModal" class="app-modal hidden" role="dialog" aria-modal="true" aria-labelledby="newCustomerTitle"><div class="app-modal-card"><h2 id="newCustomerTitle">إضافة عميل جديد</h2><p class="mut">أدخل البيانات الأساسية، ويمكنك استكمال باقي الملف لاحقًا.</p><label for="newCustomerName">اسم العميل</label><input id="newCustomerName" autocomplete="organization" placeholder="اكتب اسم العميل"><label for="newCustomerCode">كود العميل</label><input id="newCustomerCode" placeholder="اكتب كود العميل"><label for="newCustomerRep">المندوب المسؤول</label><select id="newCustomerRep"></select><div class="row" style="justify-content:flex-start;margin-top:16px"><button class="btn" onclick="createCustomerFromForm()">حفظ وإضافة العميل</button><button class="btn alt" onclick="closeNewCustomer()">إلغاء</button></div></div></div>
+</script>
 <script type="text/x-marami-deferred">
 /* GEN 3 presentation + read-only diagnostics layer. Core GEN2 workflows remain the reference engine. */
 (function(){
@@ -3426,17 +3480,33 @@ function repsTab(el){
     const off=r.active!==false;
     if(off){const n=(db.customers||[]).filter(c=>String(c.repCode)===String(r.code)&&!c.archived).length;if(n&&!confirm(G4.t('للمندوب')+' '+n+' '+G4.t('عميل. يُفضّل نقلهم قبل الإيقاف. إيقاف المندوب على أي حال؟')))return}
     r.active=!off;r[off?'inactiveFrom':'reactivatedAt']=G4.today();G4.audit(off?'deactivate':'reactivate','rep',r.code,null);fill();G4.save('rep-toggle');renderOrg(G4.pageBody('g4org'))});
-  el.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{const r=G4.rep(b.dataset.edit);if(!r||!G4.require('masterdata','edit',r))return;
-    const name=prompt(G4.t('اسم المندوب'),r.name);if(name===null)return;const phone=prompt(G4.t('الهاتف'),r.phone||'');if(phone===null)return;
-    const regions=G4.regions().map(x=>x.id+' = '+x.name).join('\n');const reg=prompt(G4.t('أكواد المناطق (منطقة أو أكثر، مفصولة بفاصلة)')+'\n'+regions,(r.regionIds||[DEF_REGION]).join(','));if(reg===null)return;
-    const regs=[...new Set(reg.split(/[,،\s]+/).map(x=>x.trim()).filter(Boolean))];
-    if(!regs.length||regs.some(x=>!G4.arr('regions').some(y=>y.id===x)))return alert(G4.t('المنطقة غير موجودة.'));
-    const before={name:r.name,phone:r.phone,regionIds:r.regionIds};
-    r.name=name.trim()||r.name;r.phone=phone.trim();r.regionIds=regs;r.regionId=regs[0];r.sectorId=G4.arr('regions').find(x=>x.id===regs[0])?.sectorId||r.sectorId||DEF_SECTOR;
-    // A3: change history of the rep's data and regions (before / after, who, when)
-    r.history=(r.history||[]).concat([{at:G4.now(),by:G4.email(),before,after:{name:r.name,phone:r.phone,regionIds:r.regionIds}}]);
-    (db.customers||[]).forEach(c=>{if(String(c.repCode)===String(r.code))c.rep=r.name});
-    G4.audit('edit','rep',r.code,{before,after:{name:r.name,phone:r.phone,regionIds:r.regionIds}});fill();G4.save('rep-edit');renderOrg(G4.pageBody('g4org'))});
+  el.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{
+    const r=G4.rep(b.dataset.edit);if(!r||!G4.require('masterdata','edit',r))return;
+    const tr=b.closest('tr');const next=tr.nextElementSibling;
+    if(next&&next.classList.contains('m-expand-row')){next.remove();return}
+    const exp=document.createElement('tr');exp.className='m-expand-row';
+    const curRegs=new Set(r.regionIds||[DEF_REGION]);
+    exp.innerHTML=`<td colspan="8"><div class="g4-form">
+      <div><label>${G4.t('اسم المندوب')}</label><input data-rn value="${esc(r.name)}"></div>
+      <div><label>${G4.t('الهاتف')}</label><input data-rp value="${esc(r.phone||'')}"></div>
+      <div style="grid-column:1/-1"><label>${G4.t('المناطق')}</label><div style="display:flex;gap:10px;flex-wrap:wrap;padding:4px 0">${G4.regions().map(x=>`<label style="display:inline-flex;align-items:center;gap:5px;margin:0;cursor:pointer"><input type="checkbox" style="width:auto" data-rg value="${esc(x.id)}" ${curRegs.has(x.id)?'checked':''}> ${esc(x.name)} (${esc(x.id)})</label>`).join('')}</div></div>
+      <div class="g4-actions" style="margin:0"><button type="button" class="btn" data-save>${G4.t('حفظ التعديل')}</button><button type="button" class="btn alt" data-cancel>${G4.t('إلغاء')}</button></div>
+    </div></td>`;
+    tr.insertAdjacentElement('afterend',exp);
+    exp.querySelector('[data-rn]').focus();
+    exp.querySelector('[data-cancel]').onclick=()=>exp.remove();
+    exp.querySelector('[data-save]').onclick=()=>{
+      const name=exp.querySelector('[data-rn]').value.trim(),phone=exp.querySelector('[data-rp]').value.trim();
+      const regs=[...exp.querySelectorAll('[data-rg]:checked')].map(i=>i.value);
+      if(!name){G4.toast(G4.t('اكتب اسم المندوب.'),'bad');return}
+      if(!regs.length){G4.toast(G4.t('اختر منطقة واحدة على الأقل.'),'bad');return}
+      const before={name:r.name,phone:r.phone,regionIds:r.regionIds};
+      r.name=name;r.phone=phone;r.regionIds=regs;r.regionId=regs[0];r.sectorId=G4.arr('regions').find(x=>x.id===regs[0])?.sectorId||r.sectorId||DEF_SECTOR;
+      r.history=(r.history||[]).concat([{at:G4.now(),by:G4.email(),before,after:{name:r.name,phone:r.phone,regionIds:r.regionIds}}]);
+      (db.customers||[]).forEach(c=>{if(String(c.repCode)===String(r.code))c.rep=r.name});
+      G4.audit('edit','rep',r.code,{before,after:{name:r.name,phone:r.phone,regionIds:r.regionIds}});fill();G4.save('rep-edit');G4.toast(G4.t('تم حفظ التعديل'),'ok');renderOrg(G4.pageBody('g4org'));
+    };
+  });
 }
 function regionsTab(el){
   const can=G4.can('masterdata','edit');
@@ -3446,7 +3516,17 @@ function regionsTab(el){
   const f=G4.$('g4RegForm');if(f)f.onsubmit=e=>{e.preventDefault();const id=G4.$('g4RegId').value.trim().toUpperCase(),name=G4.$('g4RegName').value.trim();
     if(!/^[A-Z0-9-]{2,20}$/.test(id))return alert(G4.t('كود المنطقة: حروف إنجليزية وأرقام فقط.'));if(G4.arr('regions').some(r=>r.id===id))return alert(G4.t('الكود مستخدم.'));
     G4.arr('regions').push({id,regionId:id,name,sectorId:G4.$('g4RegSector').value,active:true,createdAt:G4.now(),createdBy:G4.email()});G4.audit('add','region',id,{name});G4.dirty=false;G4.save('region-add');renderOrg(G4.pageBody('g4org'))};
-  el.querySelectorAll('[data-ren]').forEach(b=>b.onclick=()=>{const r=G4.arr('regions').find(x=>x.id===b.dataset.ren);const n=prompt(G4.t('اسم المنطقة'),r.name);if(!n)return;G4.audit('edit','region',r.id,{before:r.name,after:n});r.name=n.trim();G4.save('region-edit');renderOrg(G4.pageBody('g4org'))});
+  el.querySelectorAll('[data-ren]').forEach(b=>b.onclick=()=>{
+    const r=G4.arr('regions').find(x=>x.id===b.dataset.ren);if(!r)return;
+    const tr=b.closest('tr');const next=tr.nextElementSibling;
+    if(next&&next.classList.contains('m-expand-row')){next.remove();return}
+    const exp=document.createElement('tr');exp.className='m-expand-row';
+    exp.innerHTML=`<td colspan="7"><div class="m-inline-action-bar"><input type="text" data-rn value="${esc(r.name)}" placeholder="${G4.t('اسم المنطقة')}"><button type="button" class="btn" data-save>${G4.t('حفظ')}</button><button type="button" class="btn alt" data-cancel>${G4.t('إلغاء')}</button></div></td>`;
+    tr.insertAdjacentElement('afterend',exp);
+    const inp=exp.querySelector('[data-rn]');inp.focus();inp.select();
+    exp.querySelector('[data-cancel]').onclick=()=>exp.remove();
+    exp.querySelector('[data-save]').onclick=()=>{const n=inp.value.trim();if(!n)return;G4.audit('edit','region',r.id,{before:r.name,after:n});r.name=n;G4.save('region-edit');G4.toast(G4.t('تم حفظ التعديل'),'ok');renderOrg(G4.pageBody('g4org'))};
+  });
   el.querySelectorAll('[data-tog]').forEach(b=>b.onclick=()=>{const r=G4.arr('regions').find(x=>x.id===b.dataset.tog);if(r.id===DEF_REGION)return alert(G4.t('لا يمكن إيقاف المنطقة الافتراضية.'));r.active=r.active===false;G4.audit(r.active?'activate':'deactivate','region',r.id,null);G4.save('region-toggle');renderOrg(G4.pageBody('g4org'))});
 }
 function sectorsTab(el){
@@ -3569,7 +3649,7 @@ G4.approvalType('target',{module:'targets',label:'تعديل هدف',
     if(t.amount!=null)t.history=(t.history||[]).concat([{amount:t.amount,at:t.setAt,by:t.setBy,approvalId:t.approvalId,effectiveFrom:t.effectiveFrom||null}]);
     t.amount=Number(p.amount);t.setAt=G4.now();t.setBy=req.requestedBy;t.approvedBy=G4.email();t.approvalId=req.id;t.note=p.note||'';t.effectiveFrom=p.effectiveFrom||null;
   }});
-G4.requestTarget=(scope,code,month,amount,note)=>{
+G4.requestTarget=(scope,code,month,amount,note,effectiveFrom)=>{
   const isSector=scope==='sector'||scope==='sectorYear',isYear=YEAR_SCOPES.includes(scope);
   const cur=scope==='sector'?G4.sectorTargetInfo(code,month):scope==='sectorYear'?G4.sectorYearTargetInfo(code,month):scope==='repYear'?G4.yearTargetInfo(code,month):scope==='customer'?G4.customerTargetInfo(code,month):G4.targetInfo(code,month);
   let rec;
@@ -3581,13 +3661,12 @@ G4.requestTarget=(scope,code,month,amount,note)=>{
   if(closed&&!(G4.session.devMode||G4.session.role==='admin'))return alert(G4.t('الفترات السابقة مغلقة. التعديل لمسؤول النظام فقط.'));
   const label=isSector?G4.sectorName(code):scope==='customer'?`${G4.customer(code).name} (${code})`:(G4.rep(code)?.name||code);
   const defEff=isYear?(month===G4.month().slice(0,4)?G4.today():month+'-01-01'):(month===G4.month()?G4.today():month+'-01');
-  const eff=prompt(G4.t('تاريخ سريان الهدف الجديد (YYYY-MM-DD)'),defEff);if(eff===null)return;
+  const eff=String(effectiveFrom||defEff).trim();
   if(!/^\d{4}-\d{2}-\d{2}$/.test(eff)||!eff.startsWith(month))return alert(G4.t('تاريخ السريان يجب أن يكون داخل فترة الهدف.'));
   const payload={scope,month,amount:Number(amount),note,effectiveFrom:eff};
   if(scope==='rep'||scope==='repYear'){payload.repCode=String(code);payload.sectorId=rec.sectorId}
   else if(scope==='customer'){payload.customerCode=String(code);payload.sectorId=rec.sectorId||'RYD'}
   else payload.sectorId=code;
-  if(scope==='rep'){/* same payload shape as before (duplicate-request detection) */}
   return G4.request('target',payload,{amount:cur.amount,source:cur.source},rec,`${G4.t(isYear?'الهدف السنوي':'هدف')} ${label} ${G4.t(isYear?'لسنة':'لشهر')} ${month}: ${G4.fmt(cur.amount)} → ${G4.fmt(amount)}`);
 };
 
@@ -3608,8 +3687,9 @@ function renderYearly(el){
   const sec=G4.sectorYearTargetInfo('RYD',ty),netAll=reps.reduce((s,r)=>s+G4.netSalesYear(ty,r.code),0)+G4.unknownNetYear(ty),unkY=G4.unknownNetYear(ty);
   const diff=i=>i.source==='set'&&Math.abs(i.amount-i.monthsSum)>=1?`<div class="g4-muted" style="color:#b7791f">⚠ ${G4.t('لا يساوي مجموع الأشهر')} (${G4.fmt(i.monthsSum)})</div>`:'';
   const pend=(typeof g2State!=='undefined'?g2State.requests:[]).filter(q=>q.g4&&q.type==='target'&&q.status==='pending'&&q.payload?.month===ty).length;
+  const defYeff=ty===G4.month().slice(0,4)?G4.today():ty+'-01-01';
   el.innerHTML=`<div class="card"><h2>${G4.t('الأهداف السنوية')}</h2>
-  <div class="g4-form"><div><label>${G4.t('السنة')}</label><input type="number" min="2024" max="2100" id="g4TyYear" value="${ty}"></div></div>
+  <div class="g4-form"><div><label>${G4.t('السنة')}</label><input type="number" min="2024" max="2100" id="g4TyYear" value="${ty}"></div><div><label>${G4.t('تاريخ السريان للطلبات الجديدة')}</label><input type="date" id="g4TyEff" value="${defYeff}"></div></div>
   <p class="g4-muted">${G4.t('الهدف السنوي يُعتمد مثل الهدف الشهري. إذا لم يُحدد يساوي مجموع الأهداف الشهرية للسنة. التحقيق = صافي المبيعات من يناير حتى الشهر الحالي.')}</p>
   <div class="g4-grid"><div class="g4-kpi"><div class="mut">${G4.t('الهدف السنوي للقطاع')}</div><div class="val">${G4.fmt(sec.amount)}</div><small>${src[sec.source]}</small></div>
    <div class="g4-kpi"><div class="mut">${G4.t('صافي المبيعات منذ بداية السنة')}</div><div class="val">${G4.fmt(netAll)}</div>${unkY?`<small>${G4.t('منها مبيعات مندوب غير معرّف')}: ${G4.fmt(unkY)}</small>`:''}</div>
@@ -3620,8 +3700,8 @@ function renderYearly(el){
    ${canReq&&G4.can('targets','approve')?`<tr><td><b>${G4.t('القطاع')}</b></td><td>${G4.fmt(sec.amount)}${diff(sec)}</td><td>${src[sec.source]}</td><td>${G4.fmt(sec.monthsSum)}</td><td>${G4.fmt(netAll)}</td><td>${sec.amount?(netAll/sec.amount*100).toFixed(1)+'%':'—'}</td><td>${G4.fmt(Math.max(0,sec.amount-netAll))}</td><td><input type="number" min="0" step="1000" style="width:120px" id="g4TySector" placeholder="${sec.amount}"> <button class="btn alt" id="g4TySectorReq">${G4.t('طلب')}</button></td></tr>`:''}
   </tbody></table></div></div>`;
   G4.$('g4TyYear').onchange=e=>{ty=/^\d{4}$/.test(e.target.value)?e.target.value:G4.month().slice(0,4);renderYearly(el)};
-  el.querySelectorAll('[data-tyreq]').forEach(b=>b.onclick=()=>{const v=el.querySelector(`[data-ty="${CSS.escape(b.dataset.tyreq)}"]`).value;if(v===''||!(Number(v)>=0))return alert(G4.t('أدخل قيمة صحيحة.'));G4.requestTarget('repYear',b.dataset.tyreq,ty,Number(v));renderYearly(el)});
-  const sb=G4.$('g4TySectorReq');if(sb)sb.onclick=()=>{const v=G4.$('g4TySector').value;if(v===''||!(Number(v)>=0))return alert(G4.t('أدخل قيمة صحيحة.'));G4.requestTarget('sectorYear','RYD',ty,Number(v));renderYearly(el)};
+  el.querySelectorAll('[data-tyreq]').forEach(b=>b.onclick=()=>{const v=el.querySelector(`[data-ty="${CSS.escape(b.dataset.tyreq)}"]`).value;if(v===''||!(Number(v)>=0))return alert(G4.t('أدخل قيمة صحيحة.'));G4.requestTarget('repYear',b.dataset.tyreq,ty,Number(v),'',G4.$('g4TyEff')?.value);renderYearly(el)});
+  const sb=G4.$('g4TySectorReq');if(sb)sb.onclick=()=>{const v=G4.$('g4TySector').value;if(v===''||!(Number(v)>=0))return alert(G4.t('أدخل قيمة صحيحة.'));G4.requestTarget('sectorYear','RYD',ty,Number(v),'',G4.$('g4TyEff')?.value);renderYearly(el)};
 }
 function renderCustomers(el){
   tm=tm||G4.month();const canReq=G4.can('targets','add');
@@ -3631,9 +3711,11 @@ function renderCustomers(el){
   const cs=(db.customers||[]).filter(c=>!c.archived&&String(c.repCode)===tcRep&&G4.visible(G4.custScope(c)));
   const rows=cs.map(c=>({c,t:G4.customerTargetInfo(c.code,tm).amount,n:G4.customerNetSales(c.code,tm)}));
   const sumT=rows.reduce((s,x)=>s+x.t,0),sumN=rows.reduce((s,x)=>s+x.n,0),repT=tcRep?G4.targetFor(tcRep,tm):0;
+  const defCe=tm===G4.month()?G4.today():tm+'-01';
   el.innerHTML=`<div class="card"><h2>${G4.t('أهداف العملاء')}</h2>
   <div class="g4-form"><div><label>${G4.t('الشهر')}</label><input type="month" id="g4TcMonth" value="${tm}"></div>
-   <div><label>${G4.t('المندوب')}</label><select id="g4TcRep" ${G4.session.role==='rep'?'disabled':''}>${reps.map(r=>`<option value="${esc(r.code)}" ${String(r.code)===tcRep?'selected':''}>${esc(r.name)} (${esc(r.code)})</option>`).join('')}</select></div></div>
+   <div><label>${G4.t('المندوب')}</label><select id="g4TcRep" ${G4.session.role==='rep'?'disabled':''}>${reps.map(r=>`<option value="${esc(r.code)}" ${String(r.code)===tcRep?'selected':''}>${esc(r.name)} (${esc(r.code)})</option>`).join('')}</select></div>
+   <div><label>${G4.t('تاريخ السريان')}</label><input type="date" id="g4TcEff" value="${defCe}"></div></div>
   <p class="g4-muted">${G4.t('هدف شهري لكل عميل، مرتبط بكود العميل فقط. التحقيق = مبيعات العميل في الشهر بعد المرتجعات. لا يغير هدف المندوب.')}</p>
   <div class="g4-grid"><div class="g4-kpi"><div class="mut">${G4.t('مجموع أهداف العملاء')}</div><div class="val">${G4.fmt(sumT)}</div></div>
    <div class="g4-kpi ${repT&&sumT>repT?'warn':''}"><div class="mut">${G4.t('هدف المندوب')}</div><div class="val">${G4.fmt(repT)}</div>${repT&&sumT>repT?`<small>${G4.t('مجموع أهداف العملاء أكبر من هدف المندوب')}</small>`:''}</div>
@@ -3643,7 +3725,7 @@ function renderCustomers(el){
    rows.map(({c,t,n})=>`<tr data-cust="${esc(c.code)}"><td>${esc(c.code)}</td><td>${esc(c.name)}</td><td>${G4.fmt(t)}</td><td>${G4.fmt(n)}</td><td>${t?(n/t*100).toFixed(1)+'%':'—'}</td><td>${G4.fmt(Math.max(0,t-n))}</td>${canReq?`<td><input type="number" min="0" step="100" style="width:110px" data-tc="${esc(c.code)}" placeholder="${t}"> <button class="btn alt" data-tcreq="${esc(c.code)}">${G4.t('طلب')}</button></td>`:''}</tr>`).join('')||`<tr><td colspan="7">${G4.t('لا يوجد عملاء لهذا المندوب.')}</td></tr>`}</tbody></table></div></div>`;
   G4.$('g4TcMonth').onchange=e=>{tm=e.target.value||G4.month();renderCustomers(el)};
   G4.$('g4TcRep').onchange=e=>{tcRep=e.target.value;renderCustomers(el)};
-  el.querySelectorAll('[data-tcreq]').forEach(b=>b.onclick=()=>{const v=el.querySelector(`[data-tc="${CSS.escape(b.dataset.tcreq)}"]`).value;if(v===''||!(Number(v)>=0))return alert(G4.t('أدخل قيمة صحيحة.'));G4.requestTarget('customer',b.dataset.tcreq,tm,Number(v));renderCustomers(el)});
+  el.querySelectorAll('[data-tcreq]').forEach(b=>b.onclick=()=>{const v=el.querySelector(`[data-tc="${CSS.escape(b.dataset.tcreq)}"]`).value;if(v===''||!(Number(v)>=0))return alert(G4.t('أدخل قيمة صحيحة.'));G4.requestTarget('customer',b.dataset.tcreq,tm,Number(v),'',G4.$('g4TcEff')?.value);renderCustomers(el)});
 }
 function renderMonthly(el){
   tm=tm||G4.month();
@@ -3653,8 +3735,9 @@ function renderMonthly(el){
   const UK=G4.salesFigures({month:tm});const netAll=reps.reduce((s,r)=>s+repMonthSales(r.code,tm),0)+UK.unknown.net;   // GEN 4.3 (#7/D7.5)
   const pending=(typeof g2State!=='undefined'?g2State.requests:[]).filter(q=>q.g4&&q.type==='target'&&q.status==='pending'&&q.payload?.month===tm);
   const src={set:G4.t('معتمد'),carried:G4.t('مُرحّل'),legacy:G4.t('من GEN 2/3'),none:'—',inactive:G4.t('موقوف'),sum:G4.t('مجموع المناديب')};
+  const defMe=tm===G4.month()?G4.today():tm+'-01';
   el.innerHTML=`<div class="card"><h2>${G4.t('الأهداف الشهرية')}</h2>
-  <div class="g4-form"><div><label>${G4.t('الشهر')}</label><input type="month" id="g4TgMonth" value="${tm}"></div></div>
+  <div class="g4-form"><div><label>${G4.t('الشهر')}</label><input type="month" id="g4TgMonth" value="${tm}"></div><div><label>${G4.t('تاريخ السريان للطلبات الجديدة')}</label><input type="date" id="g4TgEff" value="${defMe}"></div></div>
   <div class="g4-grid" style="margin-top:10px">
     <div class="g4-kpi"><div class="mut">${G4.t('هدف القطاع')}</div><div class="val">${G4.fmt(sec.amount)}</div><small>${src[sec.source]}</small></div>
     <div class="g4-kpi"><div class="mut">${G4.t('صافي المبيعات (بعد المرتجعات)')}</div><div class="val">${G4.fmt(netAll)}</div></div>
@@ -3671,8 +3754,8 @@ function renderMonthly(el){
   <h3>${G4.t('سجل التغييرات')}</h3><div class="tablewrap"><table><thead><tr><th>${G4.t('الهدف')}</th><th>${G4.t('الشهر')}</th><th>${G4.t('القيمة')}</th><th>${G4.t('القيمة السابقة')}</th><th>${G4.t('يسري من')}</th><th>${G4.t('طلب')}</th><th>${G4.t('اعتمد')}</th><th>${G4.t('التاريخ')}</th></tr></thead><tbody>${
     G4.arr('targets').filter(t=>t.scope==='sector'||t.scope==='sectorYear'||G4.visible(t)).slice().sort((a,b)=>String(b.setAt||'').localeCompare(String(a.setAt||''))).slice(0,60).map(t=>`<tr><td>${t.scope==='sector'||t.scope==='sectorYear'?G4.t('القطاع')+' '+esc(G4.sectorName(t.sectorId)):t.scope==='customer'?G4.t('عميل')+' '+esc(t.customerCode)+' · '+esc(G4.customer(t.customerCode)?.name||''):esc(G4.rep(t.repCode)?.name||t.repCode)}${t.scope==='repYear'||t.scope==='sectorYear'?' · '+G4.t('سنوي'):''}</td><td>${esc(t.month)}</td><td>${G4.fmt(t.amount)}</td><td>${(t.history||[]).length?G4.fmt(t.history[t.history.length-1].amount):'—'}</td><td>${esc(t.effectiveFrom||'—')}</td><td>${esc(t.setBy||'')}</td><td>${esc(t.approvedBy||'')}</td><td>${esc(String(t.setAt||'').slice(0,16).replace('T',' '))}</td></tr>`).join('')||`<tr><td colspan="8">${G4.t('لم تُعتمد أهداف شهرية بعد. الأهداف الحالية من GEN 2/3 وتُرحّل حتى تعديلها.')}</td></tr>`}</tbody></table></div></div>`;
   G4.$('g4TgMonth').onchange=e=>{tm=e.target.value||G4.month();renderMonthly(el)};
-  el.querySelectorAll('[data-req]').forEach(b=>b.onclick=()=>{const v=el.querySelector(`[data-tg="${CSS.escape(b.dataset.req)}"]`).value;if(v===''||!(Number(v)>=0))return alert(G4.t('أدخل قيمة صحيحة.'));G4.requestTarget('rep',b.dataset.req,tm,Number(v));renderMonthly(el)});
-  const sb=G4.$('g4TgSectorReq');if(sb)sb.onclick=()=>{const v=G4.$('g4TgSector').value;if(v===''||!(Number(v)>=0))return alert(G4.t('أدخل قيمة صحيحة.'));G4.requestTarget('sector','RYD',tm,Number(v));renderMonthly(el)};
+  el.querySelectorAll('[data-req]').forEach(b=>b.onclick=()=>{const v=el.querySelector(`[data-tg="${CSS.escape(b.dataset.req)}"]`).value;if(v===''||!(Number(v)>=0))return alert(G4.t('أدخل قيمة صحيحة.'));G4.requestTarget('rep',b.dataset.req,tm,Number(v),'',G4.$('g4TgEff')?.value);renderMonthly(el)});
+  const sb=G4.$('g4TgSectorReq');if(sb)sb.onclick=()=>{const v=G4.$('g4TgSector').value;if(v===''||!(Number(v)>=0))return alert(G4.t('أدخل قيمة صحيحة.'));G4.requestTarget('sector','RYD',tm,Number(v),'',G4.$('g4TgEff')?.value);renderMonthly(el)};
 }
 })();
 
@@ -3745,8 +3828,17 @@ function renderApprovals(el){
     list.slice(0,200).map(q=>`<tr><td>${esc(TYPE_LABEL(q.type))}</td><td>${esc(q.description||q.details||'')}${q.applyError?`<div class="g4-muted">${G4.t('خطأ التطبيق')}: ${esc(q.applyError)}</div>`:''}</td><td>${esc(q.requestedBy||q.repName||'')}</td><td>${esc(String(q.createdAt||'').slice(0,16).replace('T',' '))}</td><td><span class="g4-st ${esc(q.status)}">${esc(G4.t({pending:'بانتظار الاعتماد',approved:'معتمد',rejected:'مرفوض',local:'محلي'}[q.status]||q.status))}</span>${q.selfApproved?' <span class="g4-muted">('+G4.t('اعتماد ذاتي من المسؤول')+')</span>':''}</td><td>${q.g4&&q.status==='pending'&&G4.canDecide(q)?`<button class="btn" data-ok="${esc(q.id)}">${G4.t('اعتماد')}</button> <button class="btn del" data-no="${esc(q.id)}">${G4.t('رفض')}</button>`:esc([q.decidedBy,String(q.decidedAt||'').slice(0,16).replace('T',' '),q.decisionReason].filter(Boolean).join(' · '))}</td></tr>`).join('')||`<tr><td colspan="6">${G4.t('لا توجد طلبات.')}</td></tr>`}
    </tbody></table></div></div>`;
   el.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{filter=b.dataset.f;renderApprovals(el)});
-  el.querySelectorAll('[data-ok]').forEach(b=>b.onclick=()=>{if(confirm(G4.t('اعتماد الطلب وتطبيقه؟'))){G4.decide(b.dataset.ok,'approved');renderApprovals(el)}});
-  el.querySelectorAll('[data-no]').forEach(b=>b.onclick=()=>{const r=prompt(G4.t('سبب الرفض:'));if(r){G4.decide(b.dataset.no,'rejected',r);renderApprovals(el)}});
+  el.querySelectorAll('[data-ok]').forEach(b=>b.onclick=()=>{G4.decide(b.dataset.ok,'approved');renderApprovals(el)});
+  el.querySelectorAll('[data-no]').forEach(b=>b.onclick=()=>{
+    const tr=b.closest('tr');const next=tr.nextElementSibling;
+    if(next&&next.classList.contains('m-expand-row')){next.remove();return}
+    const exp=document.createElement('tr');exp.className='m-expand-row';
+    exp.innerHTML=`<td colspan="6"><div class="m-inline-action-bar"><input type="text" data-why placeholder="${G4.t('اكتب سبب الرفض')}"><button type="button" class="btn del" data-do>${G4.t('تأكيد الرفض')}</button><button type="button" class="btn alt" data-cancel>${G4.t('تراجع')}</button></div></td>`;
+    tr.insertAdjacentElement('afterend',exp);
+    const inp=exp.querySelector('[data-why]');inp.focus();
+    exp.querySelector('[data-cancel]').onclick=()=>exp.remove();
+    exp.querySelector('[data-do]').onclick=()=>{const r=inp.value.trim();if(!r){G4.toast(G4.t('سبب الرفض مطلوب'),'bad');inp.focus();return}G4.decide(b.dataset.no,'rejected',r);renderApprovals(el)};
+  });
 }
 G4.on('change',()=>{if(G4.currentPage()==='approvals'){const sec=G4.$('approvals');if(sec&&sec.querySelector('.g4-page'))renderApprovals()}});
 })();
@@ -3773,12 +3865,25 @@ function badge(){
   if(!b){b=document.createElement('button');b.type='button';b.id='g4Bell';b.className='g4-lang';b.onclick=N.open;const lang=G4.$('g4Lang');if(lang)lang.insertAdjacentElement('afterend',b);else bar.appendChild(b)}
   const n=N.unread().length;b.hidden=!N.mine().length;b.innerHTML=`${esc(G4.t('التنبيهات'))}${n?` <span class="g4-bell-n">${n}</span>`:''}`;
 }
-N.open=()=>{const list=N.mine().slice(0,40);
-  G4.modal(G4.t('التنبيهات'),list.length?`<div class="tablewrap"><table><tbody>${list.map(n=>`<tr><td><b>${esc(G4.t(n.title))}</b><div>${esc(n.body)}</div><small class="g4-muted">${esc(String(n.at).slice(0,16).replace('T',' '))} · ${esc(n.by||'')}</small></td>
-    <td>${n.link?`<button class="btn alt" data-ntf-go="${esc(n.link)}">${G4.t('فتح')}</button>`:''}</td></tr>`).join('')}</tbody></table></div>`:`<p class="g4-muted">${G4.t('لا توجد تنبيهات')}</p>`);
-  document.querySelectorAll('[data-ntf-go]').forEach(b=>b.onclick=()=>{G4.closeModal&&G4.closeModal();G4.go(b.dataset.ntfGo)});
-  N.markRead()};
-const css=document.createElement('style');css.textContent='.g4-bell-n{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--red);color:#fff;font-size:11px;font-weight:800}';document.head.appendChild(css);
+N.open=()=>{
+  let pop=G4.$('g4NtfPop');const bell=G4.$('g4Bell');
+  if(pop&&!pop.hidden){pop.hidden=true;return}
+  if(!pop){
+    pop=document.createElement('div');pop.id='g4NtfPop';pop.className='m-ntf-pop';pop.setAttribute('role','region');pop.setAttribute('aria-label',G4.t('التنبيهات'));
+    document.body.appendChild(pop);
+    document.addEventListener('click',e=>{if(pop&&!pop.hidden&&!e.target.closest('#g4NtfPop')&&!e.target.closest('#g4Bell'))pop.hidden=true});
+    document.addEventListener('keydown',e=>{if(e.key==='Escape'&&pop&&!pop.hidden)pop.hidden=true});
+  }
+  const list=N.mine().slice(0,40);
+  pop.innerHTML=`<div class="m-ntf-head"><b>${esc(G4.t('التنبيهات'))} (${list.length})</b><button type="button" class="m-ntf-x" aria-label="${esc(G4.t('إغلاق'))}">✕</button></div>
+    <div class="m-ntf-list">${list.length?list.map(n=>`<div class="m-ntf-item"><div><b>${esc(G4.t(n.title))}</b><div style="font-size:12.5px;margin:2px 0">${esc(n.body)}</div><small class="g4-muted">${esc(String(n.at).slice(0,16).replace('T',' '))} · ${esc(n.by||'')}</small></div>${n.link?`<button type="button" class="btn alt" style="min-height:34px;padding:4px 10px;font-size:12px" data-ntf-go="${esc(n.link)}">${G4.t('فتح')}</button>`:''}</div>`).join(''):`<p class="g4-muted" style="padding:14px;text-align:center;margin:0">${G4.t('لا توجد تنبيهات')}</p>`}</div>`;
+  pop.hidden=false;
+  if(bell){const r=bell.getBoundingClientRect();pop.style.top=(r.bottom+6)+'px'}
+  pop.querySelector('.m-ntf-x').onclick=()=>{pop.hidden=true};
+  pop.querySelectorAll('[data-ntf-go]').forEach(b=>b.onclick=()=>{pop.hidden=true;G4.go(b.dataset.ntfGo)});
+  N.markRead();
+};
+const css=document.createElement('style');css.textContent='.g4-bell-n{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--red);color:#fff;font-size:11px;font-weight:800}.m-ntf-pop{position:fixed;inset-inline-end:16px;top:98px;width:min(420px,94vw);background:#fff;border:1px solid #d5dfec;border-radius:14px;box-shadow:0 16px 40px rgba(8,27,51,.22);z-index:120;overflow:hidden}.m-ntf-pop[hidden]{display:none!important}.m-ntf-head{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;background:#f4f7fb;border-bottom:1px solid #dce5f0;color:var(--n)}.m-ntf-x{border:1px solid var(--line);background:#fff;border-radius:7px;padding:2px 8px;cursor:pointer}.m-ntf-list{max-height:58vh;overflow:auto}.m-ntf-item{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:10px 14px;border-bottom:1px solid #eef2f7}';document.head.appendChild(css);
 G4.on('change',badge);G4.on('session',badge);G4.on('lang',()=>setTimeout(badge,0));
 window.addEventListener('marami:remote',()=>setTimeout(badge,200));   // notices that arrive from other devices
 G4.dict&&G4.dict({'التنبيهات':'Notifications','لا توجد تنبيهات':'No notifications','فتح':'Open','بدأت دورة الاستهداف الأولى':'The first targeting cycle has started'});
@@ -4536,8 +4641,9 @@ function prepareTab(el){
 // ---------------------------------------------------------------- module upload portals move to the Data Center
 function closePortals(){
   ['outstandingFile','debtUpload','salesImportFile','customerImportFile'].forEach(id=>{const i=G4.$(id);if(!i||i.dataset.g4closed)return;i.dataset.g4closed='1';i.disabled=true;i.hidden=true;
-    const box=i.closest('.filebox,.card,div')||i.parentElement;const n=document.createElement('button');n.type='button';n.className='btn alt';n.textContent=G4.t('الاستيراد من مركز البيانات');n.onclick=()=>G4.go('g4dc');i.insertAdjacentElement('afterend',n)});
-  document.querySelectorAll('input[type=file]').forEach(i=>{const oc=(i.getAttribute('onchange')||'');if(/importCustomers|importCSV|handleSalesFile|handleOutstandingFile/.test(oc)&&!i.dataset.g4closed){i.dataset.g4closed='1';i.disabled=true;i.hidden=true;const n=document.createElement('button');n.type='button';n.className='btn alt';n.textContent=G4.t('الاستيراد من مركز البيانات');n.onclick=()=>G4.go('g4dc');i.insertAdjacentElement('afterend',n)}});
+    const n=document.createElement('button');n.type='button';n.className='btn alt';n.textContent=G4.t('الاستيراد من مركز البيانات');n.onclick=()=>G4.go('g4dc');
+    if(i.parentElement&&i.parentElement.tagName==='LABEL'){i.parentElement.hidden=true;i.parentElement.insertAdjacentElement('afterend',n)}else i.insertAdjacentElement('afterend',n)});
+  document.querySelectorAll('input[type=file]').forEach(i=>{const oc=(i.getAttribute('onchange')||'');if(/importCustomers|importCSV|handleSalesFile|handleOutstandingFile/.test(oc)&&!i.dataset.g4closed){i.dataset.g4closed='1';i.disabled=true;i.hidden=true;const n=document.createElement('button');n.type='button';n.className='btn alt';n.textContent=G4.t('الاستيراد من مركز البيانات');n.onclick=()=>G4.go('g4dc');if(i.parentElement&&i.parentElement.tagName==='LABEL'){i.parentElement.hidden=true;i.parentElement.insertAdjacentElement('afterend',n)}else i.insertAdjacentElement('afterend',n)}});
 }
 G4.on('session',closePortals);G4.on('page',closePortals);
 // the old direct handlers are closed too (in case a control is still reachable)
@@ -6209,20 +6315,33 @@ function dashCard(){
   // E2E-XL fix (#4): balance / collected of the representatives this user sees (as the sales cards), not the whole company
   const allR=G4.reps(true),visR=mine?[]:allR.filter(r=>G4.visibleRep(r)).map(r=>String(r.code));
   const scoped=f=>mine?f(mine):visR.length===allR.length?f(undefined):G4.round2(visR.reduce((a,c)=>a+(Number(f(c))||0),0));
+  const pendEntries=G4.ledger&&(G4.can('sales','approve')||G4.can('collections','approve'))?G4.ledger.pending().length:null;
   const k=[
-    ['صافي المبيعات (بعد المرتجعات)',G4.fmt(net),'g4targets',''],
-    ['تحقيق الهدف',tgt?(net/tgt*100).toFixed(1)+'%':'—','g4targets',''],
+    ['محصّل بعد الكشف',G4.fmt(scoped(O.collectedSince)),'g4ops:collections','ok'],
+    ['الرصيد الحالي الصافي',G4.fmt(scoped(O.netBalance)),'g4ar',''],
     ['المرتجعات هذا الشهر',G4.fmt(G4.returnsTotal(m,mine||undefined)),'g4ops:returns',''],
-    ['محصّل بعد الكشف',G4.fmt(scoped(O.collectedSince)),'g4ops:collections',''],
-    ['الرصيد الحالي',G4.fmt(scoped(O.netBalance)),'debts',''],
-    ['مهام مفتوحة',tasks,'g4ops:tasks',''],
-    ['طلبات تنتظر قرارك',pend,'approvals',pend?'warn':''],
-    ...(G4.ledger&&(G4.can('sales','approve')||G4.can('collections','approve'))?[['إدخالات مناديب تنتظر الاعتماد',G4.ledger.pending().length,'g4ops:pending',G4.ledger.pending().length?'warn':'']]:[]),
+    ['مهام مفتوحة',tasks,'g4ops:tasks',tasks?'warn':''],
+    ['طلبات بانتظار الاعتماد',pend,'approvals',pend?'warn':''],
+    ...(pendEntries!==null?[['إدخالات مناديب معلقة',pendEntries,'g4ops:pending',pendEntries?'warn':'']]:[]),
     ['استيراد يحتاج متابعة',jobs,'g4dc:jobs',jobs?'bad':''],
     ['تنبيهات صحة النظام',health.alerts,'g4health',health.alerts?'bad':'ok'],
   ];
-  host.innerHTML=`<h2>${G4.t('مؤشرات GEN 4')}</h2><div class="g4-grid">${k.map(([l,v,go,cls])=>`<div class="g4-kpi ${cls}" role="button" tabindex="0" data-go="${go}"><div class="mut">${G4.t(l)}</div><div class="val">${v}</div></div>`).join('')}</div>`;
+  host.innerHTML=`<h2>${G4.t('متابعة التشغيل والاعتماد')}</h2><div class="g4-grid">${k.map(([l,v,go,cls])=>`<div class="g4-kpi ${cls}" role="button" tabindex="0" data-go="${go}"><div class="mut">${G4.t(l)}</div><div class="val">${v}</div></div>`).join('')}</div>`;
   host.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{const [p,t]=b.dataset.go.split(':');if(p==='g4ops'&&t)tab=t;if(p==='g4dc'&&t&&G4.dc)G4.dcTab=t;G4.go(p)});
+  const qa=G4.$('mQuickActions');
+  if(qa){
+    const rules={addCustomer:()=>G4.can('customers','add'),addSale:()=>G4.can('sales','add')||G4.can('sales','view'),addCol:()=>G4.can('collections','add')||G4.can('collections','view'),addVisit:()=>G4.can('visits','add')||G4.can('visits','view'),reports:()=>G4.can('reports','view')};
+    const acts={
+      addCustomer:()=>{G4.go('customers');setTimeout(()=>{if(typeof newCustomer==='function'&&G4.$('newCustomerModal')?.classList.contains('hidden'))newCustomer()},60)},
+      addSale:()=>G4.go('sales'),
+      addCol:()=>{tab='collections';G4.go('g4ops');setTimeout(()=>{G4.$('g4ColA')?.focus()},60)},
+      addVisit:()=>G4.go('g4visits'),
+      reports:()=>G4.go('g4reports')
+    };
+    let shown=0;
+    qa.querySelectorAll('[data-qa]').forEach(b=>{const ok=rules[b.dataset.qa]?rules[b.dataset.qa]():true;b.hidden=!ok;if(ok)shown++;b.onclick=acts[b.dataset.qa]});
+    qa.hidden=!shown;
+  }
 }
 const baseDraw=window.drawDashboard;
 window.drawDashboard=function(){const r=baseDraw.apply(this,arguments);
@@ -6247,15 +6366,27 @@ const {esc}=G4;
 const S=v=>String(v==null?'':v);
 const st=document.createElement('style');
 st.textContent=`
-#g4Modal{position:fixed;inset:0;background:rgba(9,28,52,.55);z-index:2147481000;display:flex;align-items:flex-start;justify-content:center;padding:4vh 10px;overflow:auto}
+#g4Modal{position:fixed;inset:0;background:rgba(8,27,51,.28);z-index:2147481000;display:flex;align-items:stretch;justify-content:flex-end;padding:0;backdrop-filter:blur(2px)}
 #g4Modal[hidden]{display:none}
-#g4Modal .g4-mbox{background:#fff;border-radius:14px;max-width:760px;width:100%;padding:14px 16px;box-shadow:0 10px 40px rgba(0,0,0,.25)}
-#g4Modal .g4-mhead{display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:10px}
-#g4Modal .g4-mhead h3{margin:0;font-size:17px}
-#g4Modal .g4-mclose{border:1px solid var(--line);background:#fff;border-radius:8px;padding:4px 10px;cursor:pointer;font-size:16px}
-.g4-dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 12px;font-size:13px}.g4-dl dt{color:var(--mut)}.g4-dl dd{margin:0}
-.g4-link{color:var(--n);text-decoration:underline;cursor:pointer;background:none;border:0;padding:0;font:inherit}
-@media (max-width:600px){#g4Modal{padding:0}#g4Modal .g4-mbox{border-radius:0;min-height:100vh}}
+#g4Modal .g4-mbox{background:#fff;border-radius:0;border-inline-start:1px solid #d5dfec;max-width:620px;width:100%;height:100vh;display:flex;flex-direction:column;padding:0;box-shadow:-12px 0 36px rgba(8,27,51,.18)}
+[dir=ltr] #g4Modal .g4-mbox{box-shadow:12px 0 36px rgba(8,27,51,.18)}
+#g4Modal .g4-mhead{display:flex;justify-content:space-between;align-items:center;gap:10px;background:linear-gradient(115deg,#081b33,#153b65);color:#fff;padding:13px 18px;border-bottom:3px solid var(--g);flex:0 0 auto}
+#g4Modal .g4-mhead h3{margin:0;font-size:16px;color:#fff;font-weight:700}
+#g4Modal .g4-mclose{border:1px solid rgba(255,255,255,.28);background:rgba(255,255,255,.12);color:#fff;border-radius:8px;padding:5px 11px;cursor:pointer;font-size:15px;min-height:34px}
+#g4Modal .g4-mclose:hover{background:rgba(255,255,255,.22)}
+#g4MBody{padding:16px 18px 24px;overflow-y:auto;flex:1 1 auto}
+#g4Modal table{min-width:0!important;width:100%}
+#g4Modal td,#g4Modal th{padding:7px 6px;font-size:12px}
+.g4-dl{display:grid;grid-template-columns:max-content 1fr;gap:5px 14px;font-size:13px;margin:0}.g4-dl dt{color:var(--mut);font-weight:600}.g4-dl dd{margin:0;color:var(--ink)}
+.g4-link{color:var(--b);text-decoration:underline;cursor:pointer;background:none;border:0;padding:2px 4px;font:inherit;font-weight:600}
+.g4-link:hover{color:var(--n)}
+.m-inline-panel{border:1.5px solid var(--g)!important;background:linear-gradient(180deg,#fffdf8,#ffffff)!important;margin-bottom:14px}
+.m-inline-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding-bottom:8px;border-bottom:1px solid #eadcb8}
+.m-expand-row>td{background:#f7fafe!important;text-align:start!important;padding:12px 14px!important;border-bottom:2px solid #cddae8!important}
+.m-inline-action-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:#fff8eb;border:1px solid #e7cd8d;border-radius:10px;padding:8px 10px;margin-top:8px}
+.m-inline-action-bar input{flex:1 1 180px;min-height:38px!important;padding:6px 10px!important}
+.m-inline-action-bar button{min-height:38px!important;padding:6px 12px!important}
+@media (max-width:640px){#g4Modal .g4-mbox{max-width:100%}}
 `;
 document.head.appendChild(st);
 let box=null,popping=false,onClose=null;
@@ -6269,7 +6400,7 @@ G4.modalOpen=()=>!!box&&!box.hidden;
 G4.modal=(title,html,onReady,opts)=>{
   ensure();const wasOpen=G4.modalOpen();
   G4.$('g4MTitle').textContent=title;G4.$('g4MBody').innerHTML=html;box.hidden=false;onClose=opts&&opts.onClose||null;
-  // one history entry per popup: the back button closes it instead of leaving the screen
+  // one history entry per side panel: back button closes it instead of leaving the screen
   if(!wasOpen)try{history.pushState({g4page:G4.currentPage(),g4modal:1},'','#'+G4.currentPage())}catch(e){}
   if(typeof onReady==='function')try{onReady(G4.$('g4MBody'))}catch(e){G4.logError(e,'modal')}
   return G4.$('g4MBody');
@@ -6282,30 +6413,19 @@ G4.closeModal=(fromHistory)=>{
   if(!fromHistory&&history.state&&history.state.g4modal){popping=true;history.back()}
   if(cb)try{cb()}catch(e){G4.logError(e,'modal-close')}
 };
-// runs before the page navigation handler (capture phase): a back press first closes an open popup
+// runs before the page navigation handler (capture phase): a back press first closes an open panel
 window.addEventListener('popstate',e=>{
   if(popping){popping=false;e.stopImmediatePropagation();return}
   if(G4.modalOpen()){e.stopImmediatePropagation();G4.closeModal(true)}
 },true);
 
-// ---------------------------------------------------------------- source records (drill-down)
+// ---------------------------------------------------------------- source records (inline expandable drill-down, zero popup-in-popup)
 const TYPE={invoice:'فاتورة',cancellation:'إلغاء فاتورة',statement:'فاتورة كشف Outstanding',collection:'تحصيل',reversal:'قيد عكسي',return:'مرتجع',visit:'زيارة',event:'تخصيص لاحق',customer:'عميل'};
 G4.recType=(type,x)=>type==='invoice'&&x.reversalOf?'cancellation':type==='collection'&&x.reversalOf?'reversal':type;
 const custName=code=>{const c=G4.customer(code);return c?c.name:S(code)};
 const statusTxt=x=>x.status==='pending'?G4.t('بانتظار الاعتماد'):x.status==='rejected'?G4.t('مرفوض'):x.status==='closed'?G4.t('مغلق'):x.status?G4.t('معتمد'):'';
 const refOf=(type,x)=>type==='statement'?x.invoice:type==='visit'?(x.time||''):S(x.invoice||x.document||x.invoiceNo||x.id);
-// items: [{type, rec}] – the same list the number was computed from
-G4.drill=(title,items,opts)=>{
-  opts=opts||{};items=(items||[]).filter(i=>i&&i.rec);
-  const total=items.reduce((s,i)=>s+(Number(i.rec.amount)||0),0);
-  const rows=items.slice(0,500).map((i,n)=>{const x=i.rec;const t=G4.recType(i.type,x);
-    return `<tr><td>${esc(G4.t(TYPE[t]||t))}</td><td>${esc(S(x.date).slice(0,10))}</td><td>${esc(custName(x.customerCode||x.code))}</td><td>${x.amount!=null?G4.fmt(x.amount):'—'}</td><td>${esc(refOf(t,x))}</td><td>${esc(statusTxt(x)||G4.t(x.result||''))}</td><td><button type="button" class="g4-link" data-i="${n}">${G4.t('التفاصيل')}</button></td></tr>`}).join('');
-  G4.modal(title,`<p class="g4-muted">${G4.t('السجلات المصدر لهذا الرقم')}: ${items.length}${opts.showTotal!==false&&items.some(i=>i.rec.amount!=null)?' · '+G4.t('الإجمالي')+': '+G4.fmt(total):''}${opts.note?' · '+esc(opts.note):''}</p>
-    <div class="tablewrap"><table><thead><tr><th>${G4.t('النوع')}</th><th>${G4.t('التاريخ')}</th><th>${G4.t('العميل')}</th><th>${G4.t('المبلغ')}</th><th>${G4.t('المرجع')}</th><th>${G4.t('الحالة')}</th><th></th></tr></thead><tbody>${rows||`<tr><td colspan="7">${G4.t('لا توجد سجلات.')}</td></tr>`}</tbody></table></div>${items.length>500?`<p class="g4-muted">${G4.t('يُعرض أول 500 سجل؛ التصدير يشمل الكل.')}</p>`:''}`,
-    body=>body.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{const i=items[+b.dataset.i];G4.recordDetails(i.type,i.rec,()=>G4.drill(title,items,opts))}));
-};
-// one record, every stored field that matters, plus allocations
-G4.recordDetails=(type,x,back)=>{
+G4.recordDetailsHtml=(type,x)=>{
   const t=G4.recType(type,x);
   const f=[['المعرف',x.id],['النوع',G4.t(TYPE[t]||t)],['التاريخ',x.date],['الوقت',x.time||(x.createdAt?new Date(x.createdAt).toLocaleString():'')],['العميل',x.customerCode?custName(x.customerCode)+' ('+x.customerCode+')':''],
     ['المبلغ',x.amount!=null?G4.fmt(x.amount):''],['رقم الفاتورة',x.invoice||''],['الرقم الداخلي',x.invoiceNo||''],['تاريخ الاستحقاق',x.dueDate||''],['رقم الإيصال',x.document||''],['طريقة السداد',x.method||''],
@@ -6314,7 +6434,30 @@ G4.recordDetails=(type,x,back)=>{
   const lines=(x.lines||[]).length?`<h4>${G4.t('بنود الفاتورة')}</h4><div class="tablewrap"><table><thead><tr><th>${G4.t('الصنف')}</th><th>${G4.t('الكمية')}</th><th>${G4.t('السعر')}</th><th>${G4.t('الخصم %')}</th><th>${G4.t('الإجمالي')}</th></tr></thead><tbody>${x.lines.map(l=>`<tr><td>${esc(l.name)} ${esc(l.pack||'')}</td><td>${l.qty}</td><td>${G4.fmt(l.price)}</td><td>${l.discountPct||0}</td><td>${G4.fmt(l.lineTotal)}</td></tr>`).join('')}</tbody></table></div>`:'';
   const evs=type==='collection'?G4.arr('allocationEvents').filter(e=>e.collectionId===x.id):[];
   const alloc=(x.allocations||[]).length||evs.length?`<h4>${G4.t('التخصيص (FIFO)')}</h4><div class="tablewrap"><table><thead><tr><th>${G4.t('الفاتورة')}</th><th>${G4.t('الاستحقاق')}</th><th>${G4.t('المبلغ')}</th><th>${G4.t('التاريخ')}</th></tr></thead><tbody>${(x.allocations||[]).map(a=>`<tr><td>${esc(a.invoice||a.invoiceId)}</td><td>${esc(a.due||'')}</td><td>${G4.fmt(a.amount)}</td><td>${esc(x.date)}</td></tr>`).join('')}${evs.map(e=>`<tr><td>${esc(e.invoice||e.itemId)}</td><td>${G4.t(e.kind==='release'?'إرجاع':'تخصيص لاحق')}</td><td>${G4.fmt(e.amount)}</td><td>${esc(e.date)}</td></tr>`).join('')}</tbody></table></div><p class="g4-muted">${G4.t('غير مخصص')}: ${G4.fmt((Number(x.amount)||0)-(x.allocations||[]).reduce((s,a)=>s+a.amount,0)-evs.reduce((s,e)=>s+e.amount,0))}</p>`:'';
-  G4.modal(G4.t(TYPE[t]||t)+' · '+S(x.id),`<dl class="g4-dl">${f.map(([k,v])=>`<dt>${G4.t(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>${lines}${alloc}${back?`<div class="g4-actions"><button type="button" class="btn alt" id="g4DrillBack">${G4.t('رجوع للقائمة')}</button></div>`:''}`,
+  return `<dl class="g4-dl">${f.map(([k,v])=>`<dt>${G4.t(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>${lines}${alloc}`;
+};
+// items: [{type, rec}] – every row expands inline inside the panel (zero nested popups)
+G4.drill=(title,items,opts)=>{
+  opts=opts||{};items=(items||[]).filter(i=>i&&i.rec);
+  const total=items.reduce((s,i)=>s+(Number(i.rec.amount)||0),0);
+  const rows=items.slice(0,500).map((i,n)=>{const x=i.rec;const t=G4.recType(i.type,x);
+    return `<tr><td>${esc(G4.t(TYPE[t]||t))}</td><td>${esc(S(x.date).slice(0,10))}</td><td>${esc(custName(x.customerCode||x.code))}</td><td>${x.amount!=null?G4.fmt(x.amount):'—'}</td><td>${esc(refOf(t,x))}</td><td>${esc(statusTxt(x)||G4.t(x.result||''))}</td><td><button type="button" class="g4-link" data-i="${n}">${G4.t('التفاصيل')}</button></td></tr>`}).join('');
+  G4.modal(title,`<p class="g4-muted">${G4.t('السجلات المصدر لهذا الرقم')}: ${items.length}${opts.showTotal!==false&&items.some(i=>i.rec.amount!=null)?' · '+G4.t('الإجمالي')+': '+G4.fmt(total):''}${opts.note?' · '+esc(opts.note):''}</p>
+    <div class="tablewrap"><table><thead><tr><th>${G4.t('النوع')}</th><th>${G4.t('التاريخ')}</th><th>${G4.t('العميل')}</th><th>${G4.t('المبلغ')}</th><th>${G4.t('المرجع')}</th><th>${G4.t('الحالة')}</th><th></th></tr></thead><tbody>${rows||`<tr><td colspan="7">${G4.t('لا توجد سجلات.')}</td></tr>`}</tbody></table></div>${items.length>500?`<p class="g4-muted">${G4.t('يُعرض أول 500 سجل؛ التصدير يشمل الكل.')}</p>`:''}`,
+    body=>body.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{
+      const tr=b.closest('tr');const next=tr.nextElementSibling;
+      if(next&&next.classList.contains('m-expand-row')){next.remove();b.textContent=G4.t('التفاصيل');return}
+      const i=items[+b.dataset.i];
+      const exp=document.createElement('tr');exp.className='m-expand-row';
+      exp.innerHTML=`<td colspan="7">${G4.recordDetailsHtml(i.type,i.rec)}</td>`;
+      tr.insertAdjacentElement('afterend',exp);
+      b.textContent=G4.t('إخفاء');
+    }));
+};
+// single record view (direct calls still supported smoothly in the side drawer)
+G4.recordDetails=(type,x,back)=>{
+  const t=G4.recType(type,x);
+  G4.modal(G4.t(TYPE[t]||t)+' · '+S(x.id),`${G4.recordDetailsHtml(type,x)}${back?`<div class="g4-actions"><button type="button" class="btn alt" id="g4DrillBack">${G4.t('رجوع للقائمة')}</button></div>`:''}`,
     body=>{const b=body.querySelector('#g4DrillBack');if(b)b.onclick=back});
 };
 // ---------------------------------------------------------------- PDF: a clean printable page (the browser's "Save as PDF")
@@ -6955,10 +7098,31 @@ function openCell(kind,code,date){
     <tfoot><tr><td>${G4.t('إجمالي الخانة (معتمد)')}</td><td>${G4.fmt(cell.recs.reduce((a,x)=>a+(Number(x.amount)||0),0))}</td><td colspan="3"></td></tr></tfoot></table></div>
     <h4>${G4.t(kind==='sales'?'فاتورة جديدة':'تحصيل جديد')}</h4>${form}`,
     body=>{
-      body.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>{const it=list[+b.dataset.open];G4.recordDetails(K.type,it.x,()=>openCell(kind,code,date))});
-      body.querySelectorAll('[data-undo]').forEach(b=>b.onclick=()=>{const it=list[+b.dataset.undo];const reason=prompt(G4.t('سبب الإلغاء (إلزامي)'));if(reason==null)return;if(!reason.trim())return alert(G4.t('سبب الإلغاء مطلوب'));
-        try{kind==='sales'?L.cancelInvoice(it.x.id,reason.trim()):L.reverseCollection(it.x.id,reason.trim())}catch(e){return alert(e.message||String(e))}
-        G4.save(kind==='sales'?'cancel-invoice':'reverse-collection');G4.toast(G4.t('تم الإلغاء بقيد موثق'),'ok');refresh(kind);openCell(kind,code,date)});
+      body.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>{
+        const tr=b.closest('tr');const next=tr.nextElementSibling;
+        if(next&&next.classList.contains('m-expand-row')&&next.dataset.kind==='det'){next.remove();b.textContent=G4.t('التفاصيل');return}
+        if(next&&next.classList.contains('m-expand-row'))next.remove();
+        const it=list[+b.dataset.open];
+        const exp=document.createElement('tr');exp.className='m-expand-row';exp.dataset.kind='det';
+        exp.innerHTML=`<td colspan="5">${G4.recordDetailsHtml(K.type,it.x)}</td>`;
+        tr.insertAdjacentElement('afterend',exp);b.textContent=G4.t('إخفاء');
+      });
+      body.querySelectorAll('[data-undo]').forEach(b=>b.onclick=()=>{
+        const tr=b.closest('tr');const next=tr.nextElementSibling;
+        if(next&&next.classList.contains('m-expand-row')&&next.dataset.kind==='undo'){next.remove();return}
+        if(next&&next.classList.contains('m-expand-row'))next.remove();
+        const it=list[+b.dataset.undo];
+        const exp=document.createElement('tr');exp.className='m-expand-row';exp.dataset.kind='undo';
+        exp.innerHTML=`<td colspan="5"><div class="m-inline-action-bar"><input type="text" data-why placeholder="${G4.t('سبب الإلغاء (إلزامي)')}"><button type="button" class="btn del" data-do>${G4.t('تأكيد الإلغاء')}</button><button type="button" class="btn alt" data-no>${G4.t('تراجع')}</button></div></td>`;
+        tr.insertAdjacentElement('afterend',exp);
+        const inp=exp.querySelector('[data-why]');inp.focus();
+        exp.querySelector('[data-no]').onclick=()=>exp.remove();
+        exp.querySelector('[data-do]').onclick=()=>{
+          const reason=inp.value.trim();if(!reason){G4.toast(G4.t('سبب الإلغاء مطلوب'),'bad');inp.focus();return}
+          try{kind==='sales'?L.cancelInvoice(it.x.id,reason):L.reverseCollection(it.x.id,reason)}catch(e){return alert(e.message||String(e))}
+          G4.save(kind==='sales'?'cancel-invoice':'reverse-collection');G4.toast(G4.t('تم الإلغاء بقيد موثق'),'ok');refresh(kind);openCell(kind,code,date);
+        };
+      });
       const f=body.querySelector('#g4CellForm');if(!f)return;
       f.addEventListener('input',()=>G4.dirtyModal=true);
       if(kind==='sales')wireLines(f,code);
@@ -7230,8 +7394,8 @@ if(typeof baseDone==='function')window.toggleDailyDone=function(code){
   return r;
 };
 
-// ---------------------------------------------------------------- the page
-const st={rep:'',date:''};
+// ---------------------------------------------------------------- the page (open inline visit editing – zero modal popups)
+const st={rep:'',date:'',openCode:'',openVisitId:''};
 const repsVisible=()=>G4.reps(true).filter(r=>G4.visibleRep(r));
 const badge=k=>`<span class="g4-st ${k==='positive'?'approved':k==='negative'?'rejected':k==='pending'?'pending':'inactive'}">${G4.t(V.LABEL[k]||k)}</span>`;
 function render(el){
@@ -7247,64 +7411,103 @@ function render(el){
     <div class="g4-form"><div><label>${G4.t('المندوب')}</label><select id="g4VsRep">${repsVisible().map(r=>`<option value="${esc(r.code)}" ${S(r.code)===st.rep?'selected':''}>${esc(r.name)} (${esc(r.code)})</option>`).join('')}</select></div>
       <div><label>${G4.t('التاريخ')}</label><input type="date" id="g4VsDate" value="${esc(st.date)}" max="${G4.today()}"></div></div>
     <div class="g4-grid" style="margin-top:8px">${k('assigned','عملاء المندوب',rows.length)}${k('visits','عدد الزيارات',all.length)}${k('positive','زيارات إيجابية',cls.positive.length,'ok')}${k('negative','زيارات سلبية',cls.negative.length,cls.negative.length?'bad':'')}${k('pending','نتيجة معلقة',cls.pending.length,cls.pending.length?'warn':'')}${k('notVisited','لم تتم زيارتهم',notVisited.length)}</div>
-    <p class="g4-muted">${G4.t('الزيارة سجل مستقل ولا تُستنتج من وجود فاتورة أو تحصيل. الإيجابية: نتج عنها بيع أو تحصيل أو كلاهما (تُحسب زيارة واحدة). السلبية: تمت ولم ينتج عنها بيع ولا تحصيل. العميل الذي لم يُزر لا يُحسب زيارة سلبية. الفواتير والتحصيلات في نفس اليوم تُربط بالزيارة تلقائيًا ويمكن تغيير الربط.')}</p>
-    <div class="tablewrap"><table><thead><tr><th>${G4.t('العميل')}</th><th>${G4.t('الزيارات')}</th><th>${G4.t('مبيعات اليوم')}</th><th>${G4.t('تحصيلات اليوم')}</th><th></th></tr></thead><tbody>${rows.map(r=>{const e=V.dayEntries(r.c.code,st.date,st.rep);
-      return `<tr><td><b>${esc(r.c.name)}</b><br><small>${esc(r.c.code)}</small></td><td>${r.visits.map(v=>`<button type="button" class="g4-link" data-v="${esc(v.id)}">${esc(v.time)}</button> ${badge(V.classify(v))}${V.classify(v)==='positive'?' <small>'+G4.t(V.KIND_LABEL[V.kind(v)])+'</small>':''}`).join('<br>')||`<span class="g4-muted">${G4.t('لم تتم الزيارة')}</span>`}</td>
+    <p class="g4-muted">${G4.t('الزيارة سجل مستقل ولا تُستنتج من وجود فاتورة أو تحصيل. الفواتير والتحصيلات في نفس اليوم تُربط بالزيارة تلقائيًا ويمكن تعديل الربط مباشرة داخل الصف.')}</p>
+    <div class="tablewrap"><table><thead><tr><th>${G4.t('العميل')}</th><th>${G4.t('الزيارات')}</th><th>${G4.t('مبيعات اليوم')}</th><th>${G4.t('تحصيلات اليوم')}</th><th></th></tr></thead><tbody>${rows.map(r=>{const e=V.dayEntries(r.c.code,st.date,st.rep);const isOpen=st.openCode===S(r.c.code);
+      return `<tr data-vrow="${esc(r.c.code)}"><td><b>${esc(r.c.name)}</b><br><small>${esc(r.c.code)}</small></td><td>${r.visits.map(v=>`<button type="button" class="g4-link" data-v="${esc(v.id)}">${esc(v.time)}</button> ${badge(V.classify(v))}${V.classify(v)==='positive'?' <small>'+G4.t(V.KIND_LABEL[V.kind(v)])+'</small>':''}`).join('<br>')||`<span class="g4-muted">${G4.t('لم تتم الزيارة')}</span>`}</td>
         <td>${e.sales.length?G4.fmt(e.sales.reduce((s,x)=>s+(Number(x.amount)||0),0))+' ('+e.sales.length+')':'—'}</td><td>${e.cols.length?G4.fmt(e.cols.reduce((s,x)=>s+(Number(x.amount)||0),0))+' ('+e.cols.length+')':'—'}</td>
-        <td>${canAdd&&G4.can('visits','add',G4.custScope(r.c))?`<button type="button" class="btn alt" data-add="${esc(r.c.code)}">${G4.t('+ زيارة')}</button>`:''}</td></tr>`}).join('')||`<tr><td colspan="5">${G4.t('لا يوجد عملاء لهذا المندوب.')}</td></tr>`}</tbody></table></div></div>`;
-  G4.$('g4VsRep').onchange=e=>{st.rep=e.target.value;render(el)};G4.$('g4VsDate').onchange=e=>{st.date=e.target.value>G4.today()?G4.today():e.target.value||G4.today();render(el)};
+        <td>${canAdd&&G4.can('visits','add',G4.custScope(r.c))?`<button type="button" class="btn ${isOpen&&!st.openVisitId?'':'alt'}" data-add="${esc(r.c.code)}">${isOpen&&!st.openVisitId?G4.t('إغلاق'):G4.t('+ تسجيل زيارة')}</button>`:''}</td></tr>
+        ${isOpen?`<tr class="m-expand-row"><td colspan="5" id="g4VsInlineHost"></td></tr>`:''}`}).join('')||`<tr><td colspan="5">${G4.t('لا يوجد عملاء لهذا المندوب.')}</td></tr>`}</tbody></table></div></div>`;
+  G4.$('g4VsRep').onchange=e=>{st.rep=e.target.value;st.openCode='';st.openVisitId='';render(el)};
+  G4.$('g4VsDate').onchange=e=>{st.date=e.target.value>G4.today()?G4.today():e.target.value||G4.today();st.openCode='';st.openVisitId='';render(el)};
   const lists={visits:all,positive:cls.positive,negative:cls.negative,pending:cls.pending};
   el.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{const key=b.dataset.k;
     if(lists[key])return G4.drill(G4.t('الزيارات')+' · '+st.date,lists[key].map(rec=>({type:'visit',rec:Object.assign({},rec,{result:V.LABEL[V.classify(rec)]})})),{showTotal:false});
     const cs=key==='notVisited'?notVisited:rows;G4.drill(G4.t(key==='notVisited'?'لم تتم زيارتهم':'عملاء المندوب')+' · '+st.date,cs.map(r=>({type:'customer',rec:{id:r.c.code,customerCode:r.c.code,date:st.date}})),{showTotal:false})});
-  el.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>visitForm(b.dataset.add,null,el));
-  el.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>visitForm(null,G4.arr('visits').find(v=>v.id===b.dataset.v),el));
+  el.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{
+    const code=b.dataset.add;
+    if(st.openCode===code&&!st.openVisitId){st.openCode='';st.openVisitId='';render(el);return}
+    st.openCode=code;st.openVisitId='';render(el);
+  });
+  el.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{
+    const v=G4.arr('visits').find(x=>x.id===b.dataset.v);if(!v)return;
+    if(st.openVisitId===v.id){st.openCode='';st.openVisitId='';render(el);return}
+    st.openCode=S(v.customerCode);st.openVisitId=v.id;render(el);
+  });
+  if(st.openCode&&G4.$('g4VsInlineHost')){
+    const v=st.openVisitId?G4.arr('visits').find(x=>x.id===st.openVisitId):null;
+    mountVisitEditor(G4.$('g4VsInlineHost'),st.openCode,v,el);
+  }
 }
 const tokens={};
-function visitForm(code,v,el){
+function mountVisitEditor(host,code,v,el){
   const editing=!!v;code=code||v.customerCode;const c=G4.customer(code);const date=editing?v.date:st.date;const rep=editing?v.repCode:st.rep;
   const canEdit=editing?G4.can('visits','edit',v)&&!G4.monthClosed(rep,date.slice(0,7)):true;
   const e=V.dayEntries(code,date,rep);const ls=linkedIds('saleIds',code,date,v),lc=linkedIds('collectionIds',code,date,v);
   const draft=editing?v:V.autoLinkVisit({customerCode:code,date,repCode:rep,saleIds:[],collectionIds:[]});
-  const chk=(field,x,taken)=>`<label style="display:block"><input type="checkbox" data-l="${field}" value="${esc(x.id)}" ${(draft[field]||[]).map(S).includes(S(x.id))?'checked':''} ${taken.has(S(x.id))||!canEdit?'disabled':''}> ${esc(x.invoice||x.document||x.id)} · ${G4.fmt(x.amount)}${x.status==='pending'?' ('+G4.t('بانتظار الاعتماد')+')':''}${taken.has(S(x.id))?' – '+G4.t('مرتبطة بزيارة أخرى'):''}</label>`;
+  const chk=(field,x,taken)=>`<label style="display:block;margin:3px 0"><input type="checkbox" data-l="${field}" value="${esc(x.id)}" ${(draft[field]||[]).map(S).includes(S(x.id))?'checked':''} ${taken.has(S(x.id))||!canEdit?'disabled':''}> ${esc(x.invoice||x.document||x.id)} · ${G4.fmt(x.amount)}${x.status==='pending'?' ('+G4.t('بانتظار الاعتماد')+')':''}${taken.has(S(x.id))?' – '+G4.t('مرتبطة بزيارة أخرى'):''}</label>`;
   const tkKey=code+'|'+date;
-  G4.modal(`${G4.t(editing?'زيارة':'زيارة جديدة')} · ${c?c.name:code} · ${date}`,`
-    ${editing?`<p>${badge(V.classify(v))} ${V.classify(v)==='positive'?G4.t(V.KIND_LABEL[V.kind(v)]):''} · ${G4.t('المعرف')}: ${esc(v.id)} · ${G4.t('أُدخل بواسطة')}: ${esc(v.createdBy)}${v.source==='daily-plan'?' · '+G4.t('من خطة اليوم'):''}</p>`:''}
+  host.innerHTML=`<div class="m-inline-head" style="margin-bottom:10px">
+      <div><b>${G4.t(editing?'تعديل الزيارة':'زيارة جديدة')} · ${esc(c?c.name:code)} (${esc(code)}) · ${esc(date)}</b>
+        ${editing?`<div style="margin-top:4px">${badge(V.classify(v))} ${V.classify(v)==='positive'?G4.t(V.KIND_LABEL[V.kind(v)]):''} · <small class="g4-muted">${esc(v.id)} · ${esc(v.createdBy)}${v.source==='daily-plan'?' · '+G4.t('من خطة اليوم'):''}</small></div>`:''}</div>
+      <button type="button" class="btn alt" id="g4VsCloseInline">${G4.t('إغلاق')}</button>
+    </div>
     <form class="g4-form" id="g4VsForm" data-g4-form>
       <div><label>${G4.t('الوقت')}</label><input type="time" name="time" value="${esc(editing?v.time:new Date().toTimeString().slice(0,5))}" ${canEdit?'':'disabled'}></div>
       <div><label>${G4.t('نتيجة الزيارة')}</label><select name="outcome" ${canEdit?'':'disabled'}><option value="completed" ${!editing||v.outcome==='completed'?'selected':''}>${G4.t('مكتملة')}</option><option value="pending" ${editing&&v.outcome==='pending'?'selected':''}>${G4.t('نتيجة معلقة (لم تكتمل)')}</option></select></div>
       <div style="grid-column:1/-1"><label>${G4.t('ملاحظات')}</label><textarea name="notes" rows="2" ${canEdit?'':'disabled'}>${esc(editing?v.notes:'')}</textarea></div>
-      ${editing?(v.location?`<div style="grid-column:1/-1" class="g4-muted">${G4.t('الموقع (بموافقة المستخدم)')}: ${esc(v.location.lat)}, ${esc(v.location.lng)}</div>`:''):`<div style="grid-column:1/-1"><label><input type="checkbox" name="geo"> ${G4.t('أوافق على حفظ موقعي الحالي مع هذه الزيارة')}</label></div>`}
-      <div style="grid-column:1/-1"><b>${G4.t('ربط مبيعات اليوم')}</b>${e.sales.map(x=>chk('saleIds',x,ls)).join('')||`<div class="g4-muted">${G4.t('لا توجد مبيعات لهذا العميل في هذا اليوم.')}</div>`}
-        <b>${G4.t('ربط تحصيلات اليوم')}</b>${e.cols.map(x=>chk('collectionIds',x,lc)).join('')||`<div class="g4-muted">${G4.t('لا توجد تحصيلات لهذا العميل في هذا اليوم.')}</div>`}
-        <div class="g4-muted">${G4.t('لتسجيل فاتورة أو تحصيل استخدم سجل المبيعات أو سجل التحصيل؛ تُربط بهذه الزيارة تلقائيًا.')}</div></div>
-      ${canEdit?`<div><button class="btn">${G4.t(editing?'حفظ التعديل':'تسجيل الزيارة')}</button></div>${editing?`<div><button type="button" class="btn alt" id="g4VsCancel">${G4.t('إلغاء الزيارة')}</button></div>`:''}`:''}
-    </form>`,body=>{
-      const f=body.querySelector('#g4VsForm');f.addEventListener('input',()=>G4.dirtyModal=true);
-      const cb=body.querySelector('#g4VsCancel');if(cb)cb.onclick=()=>{const reason=prompt(G4.t('سبب الإلغاء (إلزامي)'));if(reason==null)return;if(!reason.trim())return alert(G4.t('سبب الإلغاء مطلوب'));
-        V.cancel(v,reason.trim());G4.audit('cancel','visit',v.id,{reason});G4.dirtyModal=false;G4.save('visit-cancel');G4.closeModal();render(el)};
-      f.onsubmit=async ev=>{ev.preventDefault();const fd=new FormData(f);
-        const picked=field=>[...f.querySelectorAll(`[data-l="${field}"]:checked`)].map(i=>i.value);
-        if(editing){
-          if(!G4.require('visits','edit',v))return;
-          Object.assign(v,{time:S(fd.get('time'))||v.time,outcome:fd.get('outcome')==='pending'?'pending':'completed',notes:S(fd.get('notes')),saleIds:picked('saleIds'),collectionIds:picked('collectionIds'),updatedBy:G4.email(),updatedAt:G4.now()});
-          G4.audit('edit','visit',v.id,{outcome:v.outcome,links:v.saleIds.length+v.collectionIds.length});
-        }else{
-          if(!G4.require('visits','add',G4.custScope(c)))return;
-          let location=null;
-          if(fd.get('geo')){location=await new Promise(res=>{if(!navigator.geolocation)return res(null);navigator.geolocation.getCurrentPosition(p=>res({lat:+p.coords.latitude.toFixed(6),lng:+p.coords.longitude.toFixed(6),accuracy:Math.round(p.coords.accuracy),consent:true}),()=>res(null),{enableHighAccuracy:true,timeout:12000,maximumAge:0})});
-            if(!location&&!confirm(G4.t('تعذر تحديد الموقع. تسجيل الزيارة بدون موقع؟')))return}
-          const tk=tokens[tkKey]||(tokens[tkKey]=G4.id('TK'));
-          let x;try{x=V.record({customerCode:code,date,repCode:rep,time:S(fd.get('time')),outcome:S(fd.get('outcome')),notes:S(fd.get('notes')),location,token:tk,autoLink:false})}catch(err){return alert(err.message||String(err))}
-          delete tokens[tkKey];x.saleIds=picked('saleIds');x.collectionIds=picked('collectionIds');
-          G4.audit('add','visit',x.id,{outcome:x.outcome,links:x.saleIds.length+x.collectionIds.length});
-        }
-        G4.dirtyModal=false;G4.save('visit');G4.closeModal();G4.toast(G4.t('تم حفظ الزيارة'),'ok');render(el)};
-    });
+      ${editing?(v.location?`<div style="grid-column:1/-1" class="g4-muted">${G4.t('الموقع (بموافقة المستخدم)')}: ${esc(v.location.lat)}, ${esc(v.location.lng)}</div>`:''):`<div style="grid-column:1/-1"><label style="display:flex;align-items:center;gap:6px"><input type="checkbox" name="geo" style="width:auto"> ${G4.t('أوافق على حفظ موقعي الحالي مع هذه الزيارة')}</label></div>`}
+      <div style="grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px">
+        <div><b>${G4.t('ربط مبيعات اليوم')}</b>${e.sales.map(x=>chk('saleIds',x,ls)).join('')||`<div class="g4-muted">${G4.t('لا توجد مبيعات لهذا العميل في هذا اليوم.')}</div>`}</div>
+        <div><b>${G4.t('ربط تحصيلات اليوم')}</b>${e.cols.map(x=>chk('collectionIds',x,lc)).join('')||`<div class="g4-muted">${G4.t('لا توجد تحصيلات لهذا العميل في هذا اليوم.')}</div>`}</div>
+      </div>
+      ${canEdit?`<div class="g4-actions" style="grid-column:1/-1;margin:4px 0 0"><button class="btn">${G4.t(editing?'حفظ التعديل':'تسجيل الزيارة')}</button>${editing?`<button type="button" class="btn del" id="g4VsCancel">${G4.t('إلغاء الزيارة')}</button>`:''}</div>`:''}
+    </form>
+    <div id="g4VsCancelBar" class="m-inline-action-bar" hidden><input type="text" id="g4VsCancelWhy" placeholder="${G4.t('سبب الإلغاء (إلزامي)')}"><button type="button" class="btn del" id="g4VsCancelDo">${G4.t('تأكيد الإلغاء')}</button><button type="button" class="btn alt" id="g4VsCancelNo">${G4.t('تراجع')}</button></div>`;
+  host.querySelector('#g4VsCloseInline').onclick=()=>{st.openCode='';st.openVisitId='';G4.dirty=false;render(el)};
+  const f=host.querySelector('#g4VsForm');
+  const cb=host.querySelector('#g4VsCancel'),bar=host.querySelector('#g4VsCancelBar');
+  if(cb&&bar){
+    cb.onclick=()=>{bar.hidden=!bar.hidden;if(!bar.hidden)host.querySelector('#g4VsCancelWhy').focus()};
+    host.querySelector('#g4VsCancelNo').onclick=()=>{bar.hidden=true};
+    host.querySelector('#g4VsCancelDo').onclick=()=>{
+      const reason=host.querySelector('#g4VsCancelWhy').value.trim();
+      if(!reason){G4.toast(G4.t('سبب الإلغاء مطلوب'),'bad');host.querySelector('#g4VsCancelWhy').focus();return}
+      V.cancel(v,reason);G4.audit('cancel','visit',v.id,{reason});G4.dirty=false;G4.save('visit-cancel');
+      st.openCode='';st.openVisitId='';G4.toast(G4.t('تم إلغاء الزيارة'),'ok');render(el);
+    };
+  }
+  f.onsubmit=async ev=>{ev.preventDefault();const fd=new FormData(f);
+    const picked=field=>[...f.querySelectorAll(`[data-l="${field}"]:checked`)].map(i=>i.value);
+    if(editing){
+      if(!G4.require('visits','edit',v))return;
+      Object.assign(v,{time:S(fd.get('time'))||v.time,outcome:fd.get('outcome')==='pending'?'pending':'completed',notes:S(fd.get('notes')),saleIds:picked('saleIds'),collectionIds:picked('collectionIds'),updatedBy:G4.email(),updatedAt:G4.now()});
+      G4.audit('edit','visit',v.id,{outcome:v.outcome,links:v.saleIds.length+v.collectionIds.length});
+    }else{
+      if(!G4.require('visits','add',G4.custScope(c)))return;
+      let location=null;
+      if(fd.get('geo')){location=await new Promise(res=>{if(!navigator.geolocation)return res(null);navigator.geolocation.getCurrentPosition(p=>res({lat:+p.coords.latitude.toFixed(6),lng:+p.coords.longitude.toFixed(6),accuracy:Math.round(p.coords.accuracy),consent:true}),()=>res(null),{enableHighAccuracy:true,timeout:12000,maximumAge:0})});
+        if(!location&&!confirm(G4.t('تعذر تحديد الموقع. تسجيل الزيارة بدون موقع؟')))return}
+      const tk=tokens[tkKey]||(tokens[tkKey]=G4.id('TK'));
+      let x;try{x=V.record({customerCode:code,date,repCode:rep,time:S(fd.get('time')),outcome:S(fd.get('outcome')),notes:S(fd.get('notes')),location,token:tk,autoLink:false})}catch(err){return alert(err.message||String(err))}
+      delete tokens[tkKey];x.saleIds=picked('saleIds');x.collectionIds=picked('collectionIds');
+      G4.audit('add','visit',x.id,{outcome:x.outcome,links:x.saleIds.length+x.collectionIds.length});
+    }
+    G4.dirty=false;G4.save('visit');st.openCode='';st.openVisitId='';G4.toast(G4.t('تم حفظ الزيارة'),'ok');render(el)};
 }
+function visitForm(code,v,el){
+  st.openCode=S(code||(v&&v.customerCode)||'');st.openVisitId=v?v.id:'';render(el);
+  const row=document.querySelector(`[data-vrow="${CSS.escape(st.openCode)}"]`);if(row)row.scrollIntoView({behavior:'smooth',block:'center'});
+}
+G4.openVisitFor=code=>{
+  const c=G4.customer(code);
+  if(c&&c.repCode)st.rep=S(c.repCode);
+  st.date=G4.today();st.openCode=S(code);st.openVisitId='';
+  G4.go('g4visits');
+  setTimeout(()=>{const row=document.querySelector(`[data-vrow="${CSS.escape(S(code))}"]`);if(row)row.scrollIntoView({behavior:'smooth',block:'center'})},80);
+};
 G4.page('g4visits',{ar:'سجل الزيارات اليومي',en:'Daily visits log',perm:['visits','view'],after:'g4colgrid',render});
 G4.visitsPage={render,state:st,visitForm};
-window.addEventListener('marami:remote',()=>{if(G4.currentPage()==='g4visits'&&!G4.modalOpen())render()});
+window.addEventListener('marami:remote',()=>{if(G4.currentPage()==='g4visits'&&!st.openCode&&!G4.modalOpen())render()});
 })();
 
 </script>
@@ -8202,19 +8405,39 @@ function tableTab(el,c){
     [G4.t('عمر الدين'),flt.age?((AGE.find(a=>a[0]===flt.age)||[])[1]||flt.age):G4.t('الكل')],[G4.t('بحث'),flt.q||'—'],[G4.t('غير مؤكدة فقط'),flt.unconf?G4.t('نعم'):G4.t('لا')],[G4.t('التاريخ'),G4.today()],[G4.t('عدد الصفوف'),rows.length]];
   G4.$('g4ArXlsx').onclick=()=>{if(!G4.canExport||G4.canExport('outstanding'))G4.xlsx(`MARAMI_OUTSTANDING_TARGETING_${G4.today()}.xlsx`,HEAD.map(h=>G4.t(h)),rows.map(cells),{textCols:[0],summary:ARSUM})};
   G4.$('g4ArPrint').onclick=()=>{if(!G4.canExport||G4.canExport('outstanding'))G4.printTable(G4.t('المديونيات والاستهداف'),HEAD.map(h=>G4.t(h)),rows.map(cells),ARSUM)};
-  el.querySelectorAll('#g4ArTable tbody tr[data-code]').forEach(tr=>tr.onclick=()=>details(tr.dataset.code,c));
+  el.querySelectorAll('#g4ArTable tbody tr[data-code]').forEach(tr=>tr.onclick=()=>toggleDetails(tr,tr.dataset.code,c));
 }
-// click on a customer: every open invoice with date, age and balance (+ the cycle's sales and collections)
-function details(code,c){
+// click on a customer: expand open invoices, debt age and cycle details INLINE right below the row (zero popup modal)
+function toggleDetails(tr,code,c){
+  const next=tr.nextElementSibling;
+  if(next&&next.classList.contains('m-expand-row')&&next.dataset.forCode===String(code)){next.remove();return}
+  tr.parentElement.querySelectorAll('tr.m-expand-row').forEach(x=>x.remove());
   const cust=G4.customer(code)||{code};const st=G4.ledger.state(code);const open=st.items.filter(i=>i.remaining>0.005);const today=G4.today();
   const rec=c?TG.recordOf(code,c):null;const sales=c?TG.salesIn(code,c):[];const cols=c?G4.arr('collections').filter(x=>S(x.customerCode)===S(code)&&S(x.date)>=c.startDate&&S(x.date)<=c.endDate&&x.status!=='rejected'):[];
   const dmap=new Map((db.debts||[]).map(d=>[S(d.id),d]));
-  G4.modal(`${esc(cust.code)} · ${esc(cust.name||'')}`,`<p>${G4.t('الرصيد')}: <b>${fmt(st.balance)}</b> · ${G4.t('فواتير مفتوحة')}: ${open.length}${rec?` · ${G4.t('حالة الاستهداف')}: <b>${G4.t(STATUS[rec.status])}</b>`:''}</p>
-   <div class="tablewrap"><table id="g4ArInv"><thead><tr><th>${G4.t('الفاتورة')}</th><th>${G4.t('تاريخ الفاتورة')}</th><th>${G4.t('عمر الدين (يوم)')}</th><th>${G4.t('قيمة البند')}</th><th>${G4.t('المسدد')}</th><th>${G4.t('الرصيد')}</th><th>${G4.t('الحالة')}</th></tr></thead><tbody>${
-    open.map(i=>{const d=dmap.get(S(i.id));const ar=d&&R.invoice(d.invoiceKey||R.keyOfDebt(d));return `<tr><td>${esc(i.ref||i.id)}</td><td>${esc(i.issue)}</td><td>${R.age(i.issue,today)}</td><td>${fmt(i.amount)}</td><td>${fmt(i.allocated)}</td><td>${fmt(i.remaining)}</td>
-      <td>${d&&d.unconfirmed?'<span class="g4-st failed">'+G4.t('غير مؤكدة')+'</span>':i.kind==='invoice'?G4.t('فاتورة في النظام'):G4.t('مفتوحة')}${ar&&ar.lastSeenUploadId?' <small>'+esc(ar.lastStatementDate||'')+'</small>':''}</td></tr>`}).join('')||`<tr><td colspan="7">${G4.t('لا توجد فواتير مفتوحة')}</td></tr>`}</tbody></table></div>
-   ${c?`<h4>${G4.t('في الدورة')} ${c.cycleNo}</h4><p>${G4.t('المبيعات')}: ${sales.map(s=>esc(s.date)+' · '+fmt(s.amount)).join(' | ')||'—'}<br>${G4.t('التحصيلات')}: ${cols.map(x=>esc(x.date)+' · '+fmt(x.amount)).join(' | ')||'—'}</p>`:''}
-   ${rec&&(rec.history||[]).length?`<details><summary>${G4.t('سجل الحالة')}</summary>${rec.history.map(h=>`<div><small>${esc(String(h.at).slice(0,16).replace('T',' '))} · ${esc(h.by)} · ${esc(h.status)} · ${esc(h.why)}</small></div>`).join('')}</details>`:''}`);
+  const safeCode=esc(cust.code).replace(/'/g,'');
+  const exp=document.createElement('tr');exp.className='m-expand-row';exp.dataset.forCode=String(code);
+  exp.innerHTML=`<td colspan="8">
+    <div class="m-inline-head" style="margin-bottom:8px">
+      <div><b>${esc(cust.code)} · ${esc(cust.name||'')}</b> · ${G4.t('الرصيد')}: <b>${fmt(st.balance)}</b> · ${G4.t('فواتير مفتوحة')}: ${open.length}${rec?` · ${G4.t('حالة الاستهداف')}: <b>${G4.t(STATUS[rec.status])}</b>`:''}</div>
+      <div class="g4-actions" style="margin:0">
+        ${G4.can('collections','add')?`<button type="button" class="btn" data-ar-col="${safeCode}">${G4.t('تسجيل تحصيل')}</button>`:''}
+        ${G4.openStatement?`<button type="button" class="btn alt" data-ar-stmt="${safeCode}">${G4.t('كشف الحساب')}</button>`:''}
+        <button type="button" class="btn alt" data-ar-cust="${safeCode}">${G4.t('ملف العميل')}</button>
+        <button type="button" class="btn alt" data-ar-close>${G4.t('إغلاق')}</button>
+      </div>
+    </div>
+    <div class="tablewrap"><table id="g4ArInv"><thead><tr><th>${G4.t('الفاتورة')}</th><th>${G4.t('تاريخ الفاتورة')}</th><th>${G4.t('عمر الدين (يوم)')}</th><th>${G4.t('قيمة البند')}</th><th>${G4.t('المسدد')}</th><th>${G4.t('الرصيد')}</th><th>${G4.t('الحالة')}</th></tr></thead><tbody>${
+     open.map(i=>{const d=dmap.get(S(i.id));const ar=d&&R.invoice(d.invoiceKey||R.keyOfDebt(d));return `<tr><td>${esc(i.ref||i.id)}</td><td>${esc(i.issue)}</td><td>${R.age(i.issue,today)}</td><td>${fmt(i.amount)}</td><td>${fmt(i.allocated)}</td><td>${fmt(i.remaining)}</td>
+       <td>${d&&d.unconfirmed?'<span class="g4-st failed">'+G4.t('غير مؤكدة')+'</span>':i.kind==='invoice'?G4.t('فاتورة في النظام'):G4.t('مفتوحة')}${ar&&ar.lastSeenUploadId?' <small>'+esc(ar.lastStatementDate||'')+'</small>':''}</td></tr>`}).join('')||`<tr><td colspan="7">${G4.t('لا توجد فواتير مفتوحة')}</td></tr>`}</tbody></table></div>
+    ${c?`<p style="margin:8px 0 4px"><b>${G4.t('في الدورة')} ${c.cycleNo}:</b> ${G4.t('المبيعات')}: ${sales.map(s=>esc(s.date)+' · '+fmt(s.amount)).join(' | ')||'—'} · ${G4.t('التحصيلات')}: ${cols.map(x=>esc(x.date)+' · '+fmt(x.amount)).join(' | ')||'—'}</p>`:''}
+    ${rec&&(rec.history||[]).length?`<details style="margin-top:6px"><summary>${G4.t('سجل الحالة')}</summary>${rec.history.map(h=>`<div><small>${esc(String(h.at).slice(0,16).replace('T',' '))} · ${esc(h.by)} · ${esc(h.status)} · ${esc(h.why)}</small></div>`).join('')}</details>`:''}
+  </td>`;
+  tr.insertAdjacentElement('afterend',exp);
+  exp.querySelector('[data-ar-close]').onclick=()=>exp.remove();
+  const colBtn=exp.querySelector('[data-ar-col]');if(colBtn)colBtn.onclick=()=>G4.openCollectionFor&&G4.openCollectionFor(code);
+  const stBtn=exp.querySelector('[data-ar-stmt]');if(stBtn)stBtn.onclick=()=>G4.openStatement&&G4.openStatement(code);
+  const cBtn=exp.querySelector('[data-ar-cust]');if(cBtn)cBtn.onclick=()=>{G4.go('customers');setTimeout(()=>{if(typeof openC==='function')openC(code)},50)};
 }
 function unconfTab(el){
   const list=R.invoices().filter(x=>x.state==='MISSING_UNCONFIRMED'&&G4.visible(G4.custScope(G4.customer(x.customerCode))));
@@ -8224,8 +8447,27 @@ function unconfTab(el){
    <div class="tablewrap"><table id="g4UncTable"><thead><tr><th>${G4.t('العميل')}</th><th>${G4.t('الفاتورة')}</th><th>${G4.t('الرصيد')}</th><th>${G4.t('غير مؤكدة منذ')}</th><th>${G4.t('السبب')}</th><th></th></tr></thead><tbody>${
     list.map(x=>`<tr data-key="${esc(x.id)}"><td>${esc(x.customerCode)} · ${esc((G4.customer(x.customerCode)||{}).name||'')}</td><td>${esc(x.invoiceNo||x.id)}</td><td>${fmt(x.openBalance)}</td><td>${esc(x.unconfirmedSince||'')}</td><td>${esc(G4.ar.reasonText(x.stateReason))}</td>
      <td>${pend.has(x.id)?`<span class="g4-st warn">${G4.t('طلب بانتظار الاعتماد')}</span>`:canReq?`<button class="btn alt" data-close="${esc(x.id)}">${G4.t('طلب إقفال')}</button> <button class="btn alt" data-owed="${esc(x.id)}">${G4.t('تأكيد أنها مستحقة')}</button>`:''}</td></tr>`).join('')||`<tr><td colspan="6">${G4.t('لا توجد فواتير غير مؤكدة')}</td></tr>`}</tbody></table></div>`;
-  el.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>{const reason=prompt(G4.t('سبب الإقفال (إلزامي)'));if(!reason||!reason.trim())return;const ref=prompt(G4.t('المرجع (إشعار دائن / سند / غيره)'))||'';R.requestReview(b.dataset.close,'closed',reason.trim(),ref.trim());unconfTab(el)});
-  el.querySelectorAll('[data-owed]').forEach(b=>b.onclick=()=>{const reason=prompt(G4.t('ملاحظة (اختياري)'))||'';R.requestReview(b.dataset.owed,'owed',reason.trim(),'');unconfTab(el)});
+  const openInline=(b,kind)=>{
+    const tr=b.closest('tr');const next=tr.nextElementSibling;
+    if(next&&next.classList.contains('m-expand-row')&&next.dataset.kind===kind){next.remove();return}
+    if(next&&next.classList.contains('m-expand-row'))next.remove();
+    const exp=document.createElement('tr');exp.className='m-expand-row';exp.dataset.kind=kind;
+    exp.innerHTML=`<td colspan="6"><div class="m-inline-action-bar">
+      <input type="text" data-why placeholder="${G4.t(kind==='closed'?'سبب الإقفال (إلزامي)':'ملاحظة (اختياري)')}">
+      ${kind==='closed'?`<input type="text" data-ref placeholder="${G4.t('المرجع (إشعار دائن / سند / غيره)')}">`:''}
+      <button type="button" class="btn" data-do>${G4.t(kind==='closed'?'إرسال طلب الإقفال':'تأكيد أنها مستحقة')}</button>
+      <button type="button" class="btn alt" data-no>${G4.t('تراجع')}</button></div></td>`;
+    tr.insertAdjacentElement('afterend',exp);
+    const why=exp.querySelector('[data-why]');why.focus();
+    exp.querySelector('[data-no]').onclick=()=>exp.remove();
+    exp.querySelector('[data-do]').onclick=()=>{
+      const r=why.value.trim(),ref=(exp.querySelector('[data-ref]')||{}).value||'';
+      if(kind==='closed'&&!r){G4.toast(G4.t('سبب الإقفال مطلوب'),'bad');why.focus();return}
+      R.requestReview(b.dataset[kind==='closed'?'close':'owed'],kind,r,ref.trim());unconfTab(el);
+    };
+  };
+  el.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>openInline(b,'closed'));
+  el.querySelectorAll('[data-owed]').forEach(b=>b.onclick=()=>openInline(b,'owed'));
 }
 function acctTab(el){
   const list=R.invoices().filter(x=>x.state==='CLOSED_ACCOUNTING'&&G4.visible(G4.custScope(G4.customer(x.customerCode))));
@@ -8245,13 +8487,19 @@ function cyclesTab(el,c){
     ${next&&can&&!reqs.some(q=>q.type==='targetCycleStart')?`<button class="btn" id="g4CycNext">${G4.t('طلب بدء الدورة التالية من')} ${esc(next)}</button>`:''}
     ${c&&c.status!=='CLOSED'&&(G4.session.role==='admin'||G4.session.devMode)?`<button class="btn alt" id="g4CycCorr">${G4.t('تصحيح تاريخ البداية')}</button>`:''}
     ${reqs.length?`<span class="g4-st warn">${reqs.length} ${G4.t('طلب بانتظار اعتماد مسؤول النظام')}</span>`:''}</div>
+   ${c&&c.status!=='CLOSED'&&(G4.session.role==='admin'||G4.session.devMode)?`<div id="g4CycCorrBar" class="m-inline-action-bar" hidden><input type="date" id="g4CycCorrDate" value="${esc(c.startDate)}"><input type="text" id="g4CycCorrWhy" placeholder="${G4.t('السبب')}"><button type="button" class="btn" id="g4CycCorrDo">${G4.t('إرسال الطلب')}</button><button type="button" class="btn alt" id="g4CycCorrNo">${G4.t('إلغاء')}</button></div>`:''}
    <div class="tablewrap"><table id="g4CycTable"><thead><tr><th>#</th><th>${G4.t('الفترة')}</th><th>${G4.t('الحالة')}</th><th>${G4.t('مستهدف')}</th><th>${G4.t('تم البيع')}</th><th>%</th><th>${G4.t('تحصيل بدون بيع')}</th><th>${G4.t('بدأت عبر')}</th><th></th></tr></thead><tbody>${
     all.map(x=>{const sm=x.summary?x.summary.total:TG.summary(x).total;return `<tr><td>${x.cycleNo}</td><td>${esc(x.startDate)} → ${esc(x.endDate)}</td><td>${G4.t(({ACTIVE:'نشطة',ENDED:'انتهت – بانتظار الإغلاق',CLOSED:'مغلقة'})[TG.state(x)])}</td>
       <td>${sm.targeted}</td><td>${sm.sold}</td><td>${sm.soldPct}%</td><td>${sm.collectedNoSale}</td><td>${G4.t(x.startedVia==='FIRST_OUTSTANDING_APPROVAL'?'اعتماد أول كشف':'طلب معتمد')}</td>
       <td><button class="btn alt" data-cyc="${esc(x.id)}">${G4.t('التفاصيل')}</button></td></tr>`}).join('')||`<tr><td colspan="9">${G4.t('لا توجد دورات')}</td></tr>`}</tbody></table></div><div id="g4CycOut"></div>`;
   const cb=G4.$('g4CycClose');if(cb)cb.onclick=()=>{TG.request('targetCycleClose',{cycleId:c.id,sectorId:c.sectorId},`${G4.t('إغلاق دورة الاستهداف')} ${c.cycleNo} (${c.startDate} → ${c.endDate})`);cyclesTab(el,c)};
   const nb=G4.$('g4CycNext');if(nb)nb.onclick=()=>{TG.request('targetCycleStart',{sectorId:c.sectorId,start:next},`${G4.t('بدء دورة الاستهداف')} ${c.cycleNo+1} ${G4.t('من')} ${next}`);cyclesTab(el,c)};
-  const cr=G4.$('g4CycCorr');if(cr)cr.onclick=()=>{const v=prompt(G4.t('تاريخ البداية الصحيح (YYYY-MM-DD)'),c.startDate);if(!v)return;const why=prompt(G4.t('السبب'))||'';TG.request('targetCycleCorrect',{cycleId:c.id,start:v.trim(),reason:why,sectorId:c.sectorId},`${G4.t('تصحيح بداية الدورة')} ${c.cycleNo}: ${v}`);cyclesTab(el,c)};
+  const cr=G4.$('g4CycCorr'),crBar=G4.$('g4CycCorrBar');
+  if(cr&&crBar){
+    cr.onclick=()=>{crBar.hidden=!crBar.hidden;if(!crBar.hidden)G4.$('g4CycCorrDate').focus()};
+    G4.$('g4CycCorrNo').onclick=()=>{crBar.hidden=true};
+    G4.$('g4CycCorrDo').onclick=()=>{const v=(G4.$('g4CycCorrDate').value||'').trim(),why=(G4.$('g4CycCorrWhy').value||'').trim();if(!v)return;TG.request('targetCycleCorrect',{cycleId:c.id,start:v,reason:why,sectorId:c.sectorId},`${G4.t('تصحيح بداية الدورة')} ${c.cycleNo}: ${v}`);cyclesTab(el,c)};
+  }
   el.querySelectorAll('[data-cyc]').forEach(b=>b.onclick=()=>cycleDetails(b.dataset.cyc));
 }
 async function cycleDetails(id){
@@ -9306,95 +9554,299 @@ if(pg){const base=pg.render;pg.render=function(el){const r=base.apply(this,argum
 
 </script>
 <script type="text/x-marami-deferred">
-// ===== MARAMI GEN 4.2 – P6: workflow menu =====
-// 12 sections in the order of the daily work; the screens of the open section are shown in a second row.
-// The existing page buttons are reused as they are (same click handling, permissions, history, back button):
-// they are only grouped. A section is shown when at least one of its screens is allowed for the user.
-// A search box finds screens, customers (code / name) and invoice numbers.
+// ===== MARAMI GEN 4.4 – Open Workspace Shell & Hierarchical Navigation =====
+// Transforms MARAMI into a clean, open workspace:
+//  * Compact unified MARAMI header (navy/gold identity) with integrated global search & utility controls
+//  * Clear 3-tier navigation hierarchy (Primary Daily Operations / Secondary Management & Reports / Separated Settings & System)
+//  * Persistent collapsible sidebar on desktop (≥1024px) + quick daily bar & smooth drawer on tablet/mobile
+//  * Clean inline workspace header with segmented sub-view tabs (all existing #nav [data-p] buttons, permissions & history preserved)
 (function(){
 'use strict';
 const esc=G4.esc;
+const ICO={
+  dash:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>',
+  cust:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+  sales:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>',
+  col:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/><path d="M6 15h4"/></svg>',
+  vis:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>',
+  ar:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg>',
+  rpt:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><rect x="7" y="10" width="3" height="7" rx=".6"/><rect x="12" y="6" width="3" height="11" rx=".6"/><rect x="17" y="13" width="3" height="4" rx=".6"/></svg>',
+  team:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15a5 5 0 1 0 0-10 5 5 0 0 0 0 10Z"/><path d="M8.21 13.89 7 22l5-3 5 3-1.21-8.12"/></svg>',
+  dc:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/></svg>',
+  bak:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>',
+  set:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>',
+  search:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>',
+  menu:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>',
+  side:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg>'
+};
 const GROUPS=[
-  {id:'dash', ar:'لوحة القيادة',               pages:['home','gen3']},
-  {id:'dc',   ar:'مركز البيانات MARAMI',        pages:['g4dc','approvals']},
-  {id:'cust', ar:'قاعدة العملاء الرئيسية',       pages:['customers','g4map']},
-  {id:'sales',ar:'إدارة المبيعات',              pages:['sales','g4salesgrid','movement','products']},
-  {id:'col',  ar:'التحصيل اليومي',              pages:['g4colgrid','g4ops','g4ledger']},
-  {id:'vis',  ar:'الزيارات اليومية',            pages:['visits','g4visits']},
-  {id:'ar',   ar:'المديونيات والاستهداف',        pages:['g4ar','debts']},
-  {id:'reps', ar:'إدارة المناديب',              pages:['g4org','g4score']},
-  {id:'tgt',  ar:'إدارة الأهداف',               pages:['g4targets']},
-  {id:'rpt',  ar:'التحليلات والتقارير',          pages:['g4reports','reports','g4custan','engineering']},
-  {id:'bak',  ar:'النسخ الاحتياطي والاستعادة',   pages:['backup','sync'],links:[{page:'g4dc',tab:'backup',ar:'النسخ الاحتياطي السحابي'}]},
-  {id:'set',  ar:'الإعدادات والصلاحيات',         pages:['g4users','company','g4health','g4reset']},
+  // Primary — daily operational work
+  {id:'dash',  tier:'primary',   ar:'لوحة القيادة',            short:'الرئيسية',   pages:['home','gen3']},
+  {id:'cust',  tier:'primary',   ar:'العملاء',                 short:'العملاء',    pages:['customers','g4map']},
+  {id:'sales', tier:'primary',   ar:'المبيعات',                short:'المبيعات',   pages:['sales','g4salesgrid','movement','products']},
+  {id:'col',   tier:'primary',   ar:'التحصيل',                 short:'التحصيل',    pages:['g4ops','g4colgrid','g4ledger']},
+  {id:'vis',   tier:'primary',   ar:'الزيارات',                short:'الزيارات',   pages:['g4visits','visits']},
+  {id:'ar',    tier:'primary',   ar:'المديونيات والاستهداف',    short:'المديونيات', pages:['g4ar','debts']},
+  // Secondary — management, performance & data governance
+  {id:'rpt',   tier:'secondary', ar:'التقارير والتحليلات',      short:'التقارير',   pages:['g4reports','reports','g4custan','engineering']},
+  {id:'team',  tier:'secondary', ar:'المناديب والأهداف',        short:'المناديب',   pages:['g4targets','g4org','g4score']},
+  {id:'dc',    tier:'secondary', ar:'البيانات والاعتماد',       short:'البيانات',   pages:['g4dc','approvals']},
+  // System — visually separated administration & backups
+  {id:'bak',   tier:'system',    ar:'النسخ والمزامنة',         short:'المزامنة',   pages:['backup','sync'],links:[{page:'g4dc',tab:'backup',ar:'النسخ الاحتياطي السحابي'}]},
+  {id:'set',   tier:'system',    ar:'الإعدادات والصلاحيات',     short:'الإعدادات',  pages:['g4users','company','g4health','g4reset']}
 ];
-const M=G4.menu={GROUPS};
+const SUB_LABELS={
+  home:'نظرة عامة',gen3:'مركز التشخيص GEN 4',
+  customers:'دليل العملاء',g4map:'خريطة العملاء',
+  sales:'المبيعات اليومية',g4salesgrid:'السجل الشهري',movement:'حركة المبيعات',products:'المنتجات والأسعار',
+  g4ops:'التحصيلات والمهام',g4colgrid:'سجل التحصيل الشهري',g4ledger:'كشف حساب العميل',
+  g4visits:'سجل الزيارات',visits:'خطة الزيارات اليومية',
+  g4ar:'المديونيات والاستهداف',debts:'الفواتير المفتوحة',
+  g4reports:'مركز التقارير',reports:'تحليل النمو والأداء',g4custan:'تصنيف العملاء',engineering:'تقرير التطوير',
+  g4targets:'الأهداف',g4org:'المناديب والمناطق',g4score:'تقييم الأداء',
+  g4dc:'مركز البيانات والاستيراد',approvals:'مركز الاعتماد',
+  backup:'النسخ الاحتياطي',sync:'المزامنة والأجهزة',
+  g4users:'المستخدمون والصلاحيات',company:'بيانات الشركة',g4health:'صحة النظام',g4reset:'البداية النظيفة'
+};
+const TIER_TITLES={primary:'العمل اليومي',secondary:'المتابعة والإدارة',system:'النظام والإعدادات'};
+const M=G4.menu={GROUPS,SUB_LABELS};
 const groupOfPage={};GROUPS.forEach(g=>g.pages.forEach(p=>groupOfPage[p]=g.id));
-let forced=null;   // a section link (e.g. cloud backup inside the Data Center) keeps its own section highlighted
+let forced=null;
 M.groupOf=p=>groupOfPage[p]||'set';
+const ALIAS={reps:'team',tgt:'team'};
+
+function setDrawer(open){
+  document.body.classList.toggle('m-drawer-open',!!open);
+  const btn=G4.$('mDrawerBtn');if(btn)btn.setAttribute('aria-expanded',String(!!open));
+}
+M.setDrawer=setDrawer;
 
 function build(){
   const nav=G4.$('nav');if(!nav||nav.dataset.g4menu)return;
   nav.dataset.g4menu='1';nav.classList.add('g4m');
+  const main=document.querySelector('main.wrap');
+  const header=document.querySelector('header.brand-header');
+  const ribbon=document.querySelector('.gen3-ribbon');
+
+  // 1) Compact unified brand header with search + utility bar
+  if(header){
+    header.classList.add('m-header');
+    const idBox=header.querySelector('.brand-identity');
+    if(idBox){
+      const drawerBtn=document.createElement('button');
+      drawerBtn.type='button';drawerBtn.id='mDrawerBtn';drawerBtn.className='m-icon-btn m-mobile-only';
+      drawerBtn.setAttribute('aria-label',G4.t('فتح القائمة'));drawerBtn.setAttribute('aria-expanded','false');
+      drawerBtn.innerHTML=ICO.menu;drawerBtn.onclick=()=>setDrawer(!document.body.classList.contains('m-drawer-open'));
+      const sideBtn=document.createElement('button');
+      sideBtn.type='button';sideBtn.id='mSideBtn';sideBtn.className='m-icon-btn m-desktop-only';
+      sideBtn.title=G4.t('طي / توسيع القائمة');sideBtn.setAttribute('aria-label',G4.t('طي / توسيع القائمة'));
+      sideBtn.innerHTML=ICO.side;
+      sideBtn.setAttribute('aria-expanded','true');
+      sideBtn.onclick=()=>{
+        const c=document.body.classList.toggle('m-side-collapsed');
+        sideBtn.setAttribute('aria-expanded',String(!c));
+        try{localStorage.setItem('MARAMI_SIDE_COLLAPSED',c?'1':'0')}catch(e){}
+        setTimeout(()=>{try{window.dispatchEvent(new Event('resize'))}catch(e){}},200);
+      };
+      try{if(localStorage.getItem('MARAMI_SIDE_COLLAPSED')==='1'){document.body.classList.add('m-side-collapsed');sideBtn.setAttribute('aria-expanded','false')}}catch(e){}
+      idBox.prepend(drawerBtn,sideBtn);
+      const b=idBox.querySelector('b');
+      if(b&&!idBox.querySelector('.m-gen-pill')){
+        const pill=document.createElement('span');pill.className='m-gen-pill';pill.textContent='GEN 4';
+        b.insertAdjacentElement('afterend',pill);
+      }
+      const search=document.createElement('div');search.className='g4m-search m-hdr-search';
+      search.innerHTML=`<span class="m-search-ico" aria-hidden="true">${ICO.search}</span><input id="g4Search" type="search" autocomplete="off" placeholder="ابحث عن عميل، فاتورة، أو شاشة…" aria-label="بحث"><div id="g4SearchRes" role="listbox" hidden></div>`;
+      idBox.appendChild(search);
+    }
+  }
+  if(ribbon)ribbon.classList.add('m-ribbon-compact');
+
+  // Move existing status/utility strip directly beneath header (keeps #saved, #cloudSyncStatus, .g4-bar, #logoutBtn intact)
+  const topRow=main&&main.querySelector(':scope > .row');
+  if(topRow){
+    topRow.classList.add('m-utilbar');
+    if(header)header.insertAdjacentElement('afterend',topRow);
+  }
+
+  // 2) Build hierarchical 3-tier navigation inside #nav
   const pageBtns=[...nav.querySelectorAll(':scope > button[data-p]')];
-  const top=document.createElement('div');top.className='g4m-top';
-  const groups=document.createElement('div');groups.className='g4m-groups';groups.setAttribute('role','tablist');groups.setAttribute('aria-label',G4.t('القائمة'));
-  GROUPS.forEach((g,i)=>{const b=document.createElement('button');b.type='button';b.className='g4m-g';b.dataset.g=g.id;b.setAttribute('role','tab');
-    b.innerHTML=`<span class="n">${i+1}</span><span class="l">${esc(g.ar)}</span>`;b.onclick=()=>M.open(g.id);groups.appendChild(b)});
-  const search=document.createElement('div');search.className='g4m-search';
-  search.innerHTML=`<input id="g4Search" type="search" autocomplete="off" placeholder="بحث: شاشة، عميل (الكود أو الاسم)، فاتورة" aria-label="بحث"><div id="g4SearchRes" role="listbox" hidden></div>`;
-  top.append(groups,search);
-  const sub=document.createElement('div');sub.className='g4m-sub';sub.id='g4MenuSub';
-  // screens in section order (a screen that is in no section stays reachable under Settings)
+  const sbHead=document.createElement('div');sbHead.className='m-sb-head';
+  sbHead.innerHTML=`<span>${esc(G4.t('أقسام العمل'))}</span><button type="button" class="m-sb-close" id="mDrawerClose" aria-label="${esc(G4.t('إغلاق'))}">✕</button>`;
+  const tiersWrap=document.createElement('div');tiersWrap.className='m-sb-tiers';
+  ['primary','secondary','system'].forEach(tier=>{
+    const sec=document.createElement('div');sec.className='m-nav-tier m-tier-'+tier;sec.dataset.tier=tier;
+    const lbl=document.createElement('div');lbl.className='m-tier-label';lbl.textContent=TIER_TITLES[tier];
+    const grp=document.createElement('div');grp.className='g4m-groups';grp.setAttribute('role','tablist');
+    GROUPS.filter(g=>g.tier===tier).forEach(g=>{
+      const b=document.createElement('button');b.type='button';b.className='g4m-g m-nav-item';b.dataset.g=g.id;b.dataset.tier=tier;b.setAttribute('role','tab');
+      b.title=g.ar;
+      b.innerHTML=`<span class="m-ico" aria-hidden="true">${ICO[g.id]||ICO.dash}</span><span class="l">${esc(g.ar)}</span><span class="m-badge" data-badge="${g.id}" hidden></span>`;
+      b.onclick=()=>{M.open(g.id);setDrawer(false)};
+      grp.appendChild(b);
+    });
+    sec.append(lbl,grp);
+    tiersWrap.appendChild(sec);
+  });
+
+  // Keep real [data-p] page buttons inside #nav > #g4MenuSub for 100% compatibility with all selectors & click handlers
+  const sub=document.createElement('div');sub.className='g4m-sub m-hidden-sub';sub.id='g4MenuSub';
   const order=p=>{const g=GROUPS.findIndex(x=>x.id===M.groupOf(p));const i=(GROUPS[g]||{pages:[]}).pages.indexOf(p);return g*100+(i<0?99:i)};
   pageBtns.sort((a,b)=>order(a.dataset.p)-order(b.dataset.p)).forEach(b=>{b.dataset.g=M.groupOf(b.dataset.p);sub.appendChild(b)});
-  GROUPS.forEach(g=>(g.links||[]).forEach(l=>{const b=document.createElement('button');b.type='button';b.className='g4m-link';b.dataset.g=g.id;b.dataset.link=l.page;b.dataset.tab=l.tab||'';
-    b.textContent=l.ar;b.onclick=()=>openLink(g.id,l);sub.appendChild(b)}));
-  nav.prepend(top,sub);
+  GROUPS.forEach(g=>(g.links||[]).forEach(l=>{
+    const b=document.createElement('button');b.type='button';b.className='g4m-link';b.dataset.g=g.id;b.dataset.link=l.page;b.dataset.tab=l.tab||'';
+    b.textContent=l.ar;b.onclick=()=>openLink(g.id,l);sub.appendChild(b);
+  }));
+  nav.prepend(sbHead,tiersWrap,sub);
+
+  // 3) Create open workspace stage + mobile quick primary rail + backdrop
+  if(main){
+    main.classList.add('m-shell');
+    const backdrop=document.createElement('div');backdrop.id='mDrawerBackdrop';backdrop.className='m-backdrop';backdrop.onclick=()=>setDrawer(false);
+    document.body.appendChild(backdrop);
+
+    const mobileQuick=document.createElement('div');mobileQuick.id='mMobileQuick';mobileQuick.className='m-mobile-quick';
+    GROUPS.filter(g=>g.tier==='primary').forEach(g=>{
+      const b=document.createElement('button');b.type='button';b.className='m-mq-btn';b.dataset.g=g.id;
+      b.innerHTML=`<span class="m-ico" aria-hidden="true">${ICO[g.id]||''}</span><span>${esc(g.short||g.ar)}</span>`;
+      b.onclick=()=>M.open(g.id);
+      mobileQuick.appendChild(b);
+    });
+    const moreBtn=document.createElement('button');moreBtn.type='button';moreBtn.className='m-mq-btn m-mq-more';moreBtn.id='mMobileMore';
+    moreBtn.innerHTML=`<span class="m-ico" aria-hidden="true">${ICO.menu}</span><span>المزيد</span>`;
+    moreBtn.onclick=()=>setDrawer(true);
+    mobileQuick.appendChild(moreBtn);
+
+    const stage=document.createElement('div');stage.id='mStage';stage.className='m-stage';
+    const wsHead=document.createElement('div');wsHead.id='wsHead';wsHead.className='m-ws-head';
+    wsHead.innerHTML='<div class="m-ws-title-wrap"><span class="m-ws-ico" id="wsIco" aria-hidden="true"></span><div><h1 id="wsTitle" class="m-ws-title">لوحة القيادة</h1></div></div><div id="wsSubTabs" class="m-ws-subtabs" role="tablist"></div>';
+    stage.append(mobileQuick,wsHead);
+    // Move all existing pages into the workspace stage, and keep <footer> cleanly at the very bottom
+    let ftr=null;
+    [...main.children].forEach(ch=>{if(ch===nav)return;if(ch.tagName==='FOOTER')ftr=ch;else stage.appendChild(ch)});
+    if(ftr)stage.appendChild(ftr);
+    main.appendChild(stage);
+  }
+  try{window.scrollTo(0,0)}catch(e){}
+
+  const closeBtn=G4.$('mDrawerClose');if(closeBtn)closeBtn.onclick=()=>setDrawer(false);
+  document.addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&document.body.classList.contains('m-drawer-open'))setDrawer(false);
+    if(e.key==='/'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement||{}).tagName||'')){
+      const s=G4.$('g4Search');if(s){e.preventDefault();s.focus()}
+    }
+  });
+
   wireSearch();
-  // follow every page change (also pages opened by older GEN 3 code) and every permission change
   new MutationObserver(()=>sync()).observe(sub,{subtree:true,attributes:true,attributeFilter:['class','hidden']});
-  G4.on('page',()=>sync());G4.on('session',()=>sync());
+  G4.on('page',()=>{sync();setDrawer(false)});
+  G4.on('session',()=>sync());
+  G4.on('change',()=>updateBadges());
+  G4.on('lang',()=>setTimeout(sync,20));
   sync();
+  updateBadges();
 }
+
 function visibleIn(gid){return [...document.querySelectorAll(`#g4MenuSub > button[data-g="${gid}"]`)].filter(b=>!b.hidden&&(!b.dataset.link||!linkHidden(b)))}
 function linkHidden(b){const t=document.querySelector(`#nav [data-p="${b.dataset.link}"]`);return !t||t.hidden}
-M.open=gid=>{const g=GROUPS.find(x=>x.id===gid);if(!g)return;
+M.open=gid=>{
+  if(gid==='tgt'){G4.go('g4targets');return}
+  if(gid==='reps'){G4.go('g4org');return}
+  gid=ALIAS[gid]||gid;
+  const g=GROUPS.find(x=>x.id===gid);if(!g)return;
   const cur=G4.currentPage();if(M.groupOf(cur)===gid&&!forced)return sync();
   const first=visibleIn(gid)[0];if(!first)return;forced=null;
   if(first.dataset.link)return openLink(gid,(g.links||[]).find(l=>l.page===first.dataset.link));
-  G4.go(first.dataset.p)};
-function openLink(gid,l){if(!l)return;forced=gid;G4.go(l.page);
+  G4.go(first.dataset.p);
+};
+function openLink(gid,l){
+  if(!l)return;forced=gid;G4.go(l.page);
   if(G4.currentPage()!==l.page){forced=null;return}
   if(l.tab){const t=document.querySelector(`#${l.page} .g4-tabs button[data-t="${l.tab}"]`);if(t)t.click()}
-  sync()}
+  sync();
+}
+function updateBadges(){
+  try{
+    const pendReqs=(typeof g2State!=='undefined'&&g2State&&Array.isArray(g2State.requests))?g2State.requests.filter(q=>q.g4&&q.status==='pending'&&(!G4.canDecide||G4.canDecide(q))).length:0;
+    const pendEntries=G4.ledger&&G4.ledger.pending?G4.ledger.pending().length:0;
+    const setB=(gid,n)=>{const el=document.querySelector(`[data-badge="${gid}"]`);if(!el)return;el.textContent=n>99?'99+':String(n);el.hidden=!n};
+    setB('dc',pendReqs);
+    setB('col',pendEntries);
+  }catch(e){}
+}
+M.updateBadges=updateBadges;
+
 let syncing=false;
 function sync(){
   if(syncing)return;syncing=true;
   try{
-    const cur=G4.currentPage();if(forced&&!GROUPS.find(g=>g.id===forced).links.some(l=>l.page===cur))forced=null;
+    const cur=G4.currentPage();
+    if(forced&&!(GROUPS.find(g=>g.id===forced)||{}).links?.some(l=>l.page===cur))forced=null;
     const gid=forced||M.groupOf(cur);
-    document.querySelectorAll('#nav .g4m-g').forEach(b=>{const on=b.dataset.g===gid;b.classList.toggle('g4m-on',on);if(b.getAttribute('aria-selected')!==String(on))b.setAttribute('aria-selected',String(on));const h=!visibleIn(b.dataset.g).length;if(b.hidden!==h)b.hidden=h});
-    let n=0;document.querySelectorAll('#g4MenuSub > button').forEach(b=>{const show=b.dataset.g===gid;b.classList.toggle('g4m-out',!show);if(show&&!b.hidden)n++;
-      if(b.dataset.link){const h=linkHidden(b);if(b.hidden!==h)b.hidden=h;b.classList.toggle('g4m-linkon',forced===b.dataset.g&&cur===b.dataset.link)}});
-    // the page of a forced section link is not highlighted as the Data Center's own page
+    const grpObj=GROUPS.find(g=>g.id===gid)||GROUPS[0];
+
+    // Update desktop sidebar + mobile quick-nav active states and visibility
+    document.querySelectorAll('#nav .g4m-g, #mMobileQuick .m-mq-btn[data-g]').forEach(b=>{
+      const on=b.dataset.g===gid;
+      b.classList.toggle('g4m-on',on);
+      if(b.getAttribute('aria-selected')!==String(on))b.setAttribute('aria-selected',String(on));
+      const h=!visibleIn(b.dataset.g).length;
+      if(b.hidden!==h)b.hidden=h;
+    });
+    // Hide any tier heading if every group in that tier is hidden by permissions
+    document.querySelectorAll('#nav .m-nav-tier').forEach(sec=>{
+      const any=[...sec.querySelectorAll('.g4m-g')].some(b=>!b.hidden);
+      sec.hidden=!any;
+    });
+
+    let visBtns=[];
+    document.querySelectorAll('#g4MenuSub > button').forEach(b=>{
+      const show=b.dataset.g===gid;
+      b.classList.toggle('g4m-out',!show);
+      if(b.dataset.link){
+        const h=linkHidden(b);if(b.hidden!==h)b.hidden=h;
+        b.classList.toggle('g4m-linkon',forced===b.dataset.g&&cur===b.dataset.link);
+      }
+      if(show&&!b.hidden)visBtns.push(b);
+    });
     if(forced){const pb=document.querySelector(`#g4MenuSub > button[data-p="${cur}"]`);if(pb)pb.classList.toggle('g4m-out',pb.dataset.g!==gid)}
-    const sub=G4.$('g4MenuSub');if(sub&&sub.hidden!==(n<2))sub.hidden=n<2;
-    // keep the open section visible in the menu strip (scrolls the strip only, never the page)
-    const on=document.querySelector('#nav .g4m-g.g4m-on'),box=on&&on.parentElement;
-    if(on&&box&&box.scrollWidth>box.clientWidth){const r=on.getBoundingClientRect(),br=box.getBoundingClientRect();if(r.left<br.left)box.scrollLeft-=br.left-r.left+8;else if(r.right>br.right)box.scrollLeft+=r.right-br.right+8}
+
+    // Update workspace header title & clean segmented sub-tabs
+    const titleEl=G4.$('wsTitle'),icoEl=G4.$('wsIco'),tabsEl=G4.$('wsSubTabs');
+    if(titleEl)titleEl.textContent=G4.t(grpObj.ar);
+    if(icoEl)icoEl.innerHTML=ICO[grpObj.id]||ICO.dash;
+    if(tabsEl){
+      if(visBtns.length<2){tabsEl.innerHTML='';tabsEl.hidden=true}
+      else{
+        tabsEl.hidden=false;
+        tabsEl.innerHTML='';
+        visBtns.forEach(src=>{
+          const tb=document.createElement('button');tb.type='button';tb.className='m-subtab';tb.setAttribute('role','tab');
+          const p=src.dataset.p;
+          const isOn=src.dataset.link?(forced===src.dataset.g&&cur===src.dataset.link):(src.classList.contains('on')&&!forced);
+          tb.classList.toggle('on',isOn);
+          tb.setAttribute('aria-selected',String(isOn));
+          if(p)tb.dataset.subp=p;
+          tb.textContent=G4.t((p&&SUB_LABELS[p])||src.textContent.trim());
+          tb.onclick=()=>src.click();
+          tabsEl.appendChild(tb);
+        });
+      }
+    }
+    updateBadges();
   }finally{syncing=false}
 }
 M.sync=sync;
 
-// ---------------------------------------------------------------- search
+// ---------------------------------------------------------------- global search
 const norm=s=>String(s==null?'':s).toLowerCase().replace(/[ً-ٟـ]/g,'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/\s+/g,' ').trim();
 M.search=q=>{
   const n=norm(q);if(n.length<2)return [];
   const out=[];
   document.querySelectorAll('#g4MenuSub > button[data-p]').forEach(b=>{if(b.hidden)return;const p=G4.pages[b.dataset.p]||{};
-    const txt=[b.textContent,p.ar,p.en,(GROUPS.find(g=>g.id===b.dataset.g)||{}).ar].map(norm).join(' | ');
-    if(txt.includes(n))out.push({kind:'page',id:b.dataset.p,label:b.textContent.trim(),sub:G4.t((GROUPS.find(g=>g.id===b.dataset.g)||{}).ar||'')})});
+    const subL=SUB_LABELS[b.dataset.p]||'';
+    const txt=[b.textContent,subL,p.ar,p.en,(GROUPS.find(g=>g.id===b.dataset.g)||{}).ar].map(norm).join(' | ');
+    if(txt.includes(n))out.push({kind:'page',id:b.dataset.p,label:G4.t(subL||b.textContent.trim()),sub:G4.t((GROUPS.find(g=>g.id===b.dataset.g)||{}).ar||'')})});
   const cust=(db.customers||[]).filter(c=>!c.archived&&(norm(c.code).includes(n)||norm(c.name).includes(n))).slice(0,8);
   cust.forEach(c=>out.push({kind:'customer',id:String(c.code),label:c.name||c.code,sub:G4.t('عميل')+' '+c.code+(c.repCode?' · '+G4.t('المندوب')+' '+c.repCode:'')}));
   const seen=new Set();
@@ -9405,7 +9857,13 @@ M.search=q=>{
 M.openResult=r=>{
   if(r.kind==='page')return G4.go(r.id);
   if(r.kind==='archived'&&G4.archive)return G4.archive.showInvoice(r.obj);
-  const code=r.id;const canLedger=!(document.querySelector('#nav [data-p="g4ledger"]')||{hidden:true}).hidden;
+  const code=r.id;
+  if(r.kind==='customer'){
+    G4.go('customers');
+    setTimeout(()=>{const q=G4.$('q');if(q)q.value='';if(typeof openC==='function')openC(code);else if(typeof drawList==='function')drawList()},40);
+    return;
+  }
+  const canLedger=!(document.querySelector('#nav [data-p="g4ledger"]')||{hidden:true}).hidden;
   if(canLedger&&G4.openStatement)return G4.openStatement(code);
   G4.go('customers');const q=G4.$('q');if(q){q.value=code;if(typeof drawList==='function')drawList()}
 };
@@ -9416,7 +9874,6 @@ function wireSearch(){
     box.innerHTML=res.map((r,i)=>`<button type="button" role="option" data-i="${i}" class="${i===sel?'sel':''}"><span class="k">${esc(G4.t(KIND[r.kind]))}</span><b>${esc(r.label)}</b><small>${esc(r.sub||'')}</small></button>`).join('');box.hidden=false;
     box.querySelectorAll('button').forEach(b=>b.onclick=()=>pick(+b.dataset.i))};
   const pick=i=>{const r=res[i];if(!r)return;box.hidden=true;inp.value='';inp.blur();M.openResult(r)};
-  // invoices moved to the archive (closed > 180 days) are looked up on the server after a short pause
   const archived=q=>{clearTimeout(timer);if(!G4.archive||!G4.archive.findInvoices||q.trim().length<4||!navigator.onLine)return;
     timer=setTimeout(()=>G4.archive.findInvoices(q).then(list=>{if(inp.value!==q)return;
       list.forEach(x=>{if(!res.some(r=>r.kind==='archived'&&r.obj._archiveId===x._archiveId))res.push({kind:'archived',id:String(x.customerCode||''),label:x.invoiceNo||x.id,sub:G4.t('فاتورة مؤرشفة')+' · '+(G4.customer(x.customerCode)?.name||x.customerCode||''),obj:x})});draw()}).catch(()=>{}),400)};
@@ -9427,47 +9884,197 @@ function wireSearch(){
   document.addEventListener('click',e=>{if(!e.target.closest('.g4m-search'))box.hidden=true});
 }
 
-// ---------------------------------------------------------------- look (brand colours from the GEN 3 tokens: --n navy, --g gold, --b blue)
+// ---------------------------------------------------------------- MARAMI Open Workspace CSS (preserves navy #081b33/#102a4c, blue #153b65, gold #c8a34d/#d6b45f, soft ice #eef3f8)
 const css=document.createElement('style');css.id='g4MenuCss';css.textContent=`
-#nav.g4m{display:block;padding:8px 8px 6px;overflow:visible;box-shadow:0 6px 16px rgba(16,42,76,.06)}
-.g4m-top{display:flex;gap:8px;align-items:center}
-.g4m-groups{display:flex;gap:6px;overflow-x:auto;flex:1 1 auto;min-width:0;scrollbar-width:thin;padding-bottom:2px}
-#nav .g4m-g{flex:0 0 auto;display:flex;align-items:center;gap:6px;min-height:44px;padding:7px 11px;border-radius:12px;border:1px solid var(--line);background:#fff;color:var(--n);font-weight:700;font-size:12.5px;cursor:pointer;white-space:nowrap}
-#nav .g4m-g .n{display:inline-grid;place-items:center;min-width:20px;height:20px;border-radius:10px;background:var(--bg);color:var(--b);font-size:11px;font-weight:800}
-#nav .g4m-g:hover{border-color:var(--g)}
-#nav .g4m-g.g4m-on{background:var(--n);color:#fff;border-color:var(--n)}
-#nav .g4m-g.g4m-on .n{background:var(--g);color:var(--n)}
-#nav .g4m-g:focus-visible,#g4MenuSub button:focus-visible,#g4Search:focus-visible{outline:3px solid var(--g);outline-offset:1px}
-.g4m-sub{display:flex;gap:6px;overflow-x:auto;margin-top:6px;padding-top:6px;border-top:1px dashed var(--line)}
-.g4m-sub[hidden]{display:none!important}
-#g4MenuSub > button{flex:0 0 auto;min-height:40px;font-size:12px}
-#g4MenuSub > button.g4m-out{display:none!important}
-#g4MenuSub > button.g4m-link{border:1px solid var(--g);background:#fff;color:var(--n);border-radius:10px;padding:8px 11px;cursor:pointer}
-#g4MenuSub > button.g4m-link.g4m-linkon{background:var(--n);color:#fff}
-.g4m-search{position:relative;flex:0 0 auto}
-#g4Search{min-height:44px;width:250px;max-width:100%;border:1px solid var(--line);border-radius:10px;padding:6px 10px;font:inherit;font-size:13px;background:#fff;color:var(--ink)}
-#g4SearchRes{position:absolute;top:46px;inset-inline-end:0;width:min(380px,92vw);background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 14px 34px rgba(16,42,76,.2);z-index:60;max-height:62vh;overflow:auto;padding:4px}
+/* Clean open canvas */
+html,body{max-width:100%;overflow-x:clip}
+body{background:#eef3f8!important;color:var(--ink)}
+body:before{display:none!important}
+/* Compact MARAMI Header */
+header.brand-header.m-header{position:sticky;top:0;z-index:50;padding:8px clamp(12px,2vw,22px)!important;background:linear-gradient(112deg,#071a31 0%,#102f52 55%,#173e6a 100%)!important;border-bottom:3px solid var(--g)!important;box-shadow:0 4px 18px rgba(7,26,49,.22);overflow:visible}
+header.brand-header.m-header:before,header.brand-header.m-header:after{display:none}
+header.brand-header.m-header .brand-identity{display:flex;align-items:center;gap:12px;max-width:none;margin:0;width:100%}
+header.brand-header.m-header .brand-logo{width:54px;height:40px;padding:3px;border-radius:9px;background:#0a223e;border:1px solid rgba(232,202,123,.4);flex:0 0 auto}
+header.brand-header.m-header .brand-identity>div{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+header.brand-header.m-header .brand-identity b{font-size:16px;line-height:1.2;color:#f3dca0;text-shadow:none;white-space:nowrap}
+header.brand-header.m-header .brand-title{display:none}
+header.brand-header.m-header .brand-identity small{display:none}
+.m-gen-pill{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;background:rgba(214,180,95,.18);border:1px solid rgba(214,180,95,.55);color:#f3dca0;font-size:11px;font-weight:800;letter-spacing:.4px}
+.m-icon-btn{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;cursor:pointer;flex:0 0 auto;transition:background .15s ease,border-color .15s ease}
+.m-icon-btn:hover{background:rgba(255,255,255,.16);border-color:rgba(232,202,123,.6)}
+.m-icon-btn svg{width:19px;height:19px}
+.m-mobile-only{display:none}
+.m-ribbon-compact{display:none!important}
+
+/* Global search in header */
+.m-hdr-search{position:relative;margin-inline-start:auto;width:min(360px,36vw);min-width:200px}
+.m-search-ico{position:absolute;inset-inline-start:11px;top:50%;transform:translateY(-50%);color:#8ea6c2;pointer-events:none;display:inline-flex}
+.m-search-ico svg{width:16px;height:16px}
+#g4Search{min-height:38px!important;height:38px;width:100%;border:1px solid rgba(255,255,255,.22)!important;border-radius:10px!important;padding:6px 12px;padding-inline-start:34px;font:inherit;font-size:13px;background:rgba(255,255,255,.12)!important;color:#fff!important;box-shadow:none!important}
+#g4Search::placeholder{color:#b9cce0}
+#g4Search:focus{background:#fff!important;color:var(--ink)!important;border-color:var(--g)!important;outline:2px solid rgba(214,180,95,.4)!important}
+#g4Search:focus::placeholder{color:#64748b}
+#g4SearchRes{position:absolute;top:44px;inset-inline-end:0;width:min(400px,92vw);background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 16px 36px rgba(10,30,58,.24);z-index:80;max-height:62vh;overflow:auto;padding:5px;color:var(--ink)}
 #g4SearchRes[hidden]{display:none!important}
-#g4SearchRes button{display:grid;grid-template-columns:auto 1fr;column-gap:8px;width:100%;text-align:start;padding:9px 10px;border:0;border-radius:9px;background:none;cursor:pointer;color:var(--ink);font:inherit}
-#g4SearchRes button .k{grid-row:span 2;align-self:center;font-size:11px;padding:2px 7px;border-radius:8px;background:var(--bg);color:var(--b)}
+#g4SearchRes button{display:grid;grid-template-columns:auto 1fr;column-gap:8px;width:100%;text-align:start;padding:9px 10px;border:0;border-radius:9px;background:none;cursor:pointer;color:var(--ink);font:inherit;min-height:40px}
+#g4SearchRes button .k{grid-row:span 2;align-self:center;font-size:11px;font-weight:700;padding:2px 8px;border-radius:8px;background:#eef3f8;color:var(--b)}
 #g4SearchRes button small{color:var(--mut)}
-#g4SearchRes button.sel,#g4SearchRes button:hover{background:#eef3f9}
-.g4m-none{padding:10px;color:var(--mut);font-size:13px}
-@media (min-width:1440px){.g4m-groups{flex-wrap:wrap;overflow:visible}}
-@media (max-width:760px){.g4m-top{flex-wrap:wrap}.g4m-search{order:-1;width:100%}#g4Search{width:100%}#nav .g4m-g{min-height:44px;padding:6px 9px;font-size:12px}}
-/* design system: touch targets of at least 44 px (tablet use, acceptance test T28) – controls outside table cells */
-.g4-bar button,#nav button,.g4-tabs button,button.btn,.btn,main button:not(td button),main :not(td)>input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]),main :not(td)>select{min-height:44px}
-.g4-bar button{padding-inline:12px}
-/* design system: filter bar (search + selects + toggles + export) in a responsive grid */
-.g4-filterbar{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;align-items:center}
-.g4-filterbar>input,.g4-filterbar>select{width:100%;min-height:44px}
-.g4-filterbar>label{display:flex;gap:6px;align-items:center;font-size:13px}
-.g4-filterbar>.btn{min-height:44px}
-@media print{#nav.g4m{display:none!important}}
+#g4SearchRes button.sel,#g4SearchRes button:hover{background:#edf3fa}
+.g4m-none{padding:12px;color:var(--mut);font-size:13px;text-align:center}
+
+/* Sleek single-line utility bar directly below header */
+.m-utilbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:6px clamp(12px,2vw,22px);background:#ffffff;border-bottom:1px solid #d8e2ee;margin:0!important;position:relative;z-index:45}
+.m-utilbar .g4-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex:0 1 auto;min-width:0}
+.m-utilbar .tag{padding:4px 10px;font-size:11.5px;border-radius:999px;box-shadow:none;background:#f2f6fb;border:1px solid #dbe4ef;margin:0;min-height:30px;display:inline-flex;align-items:center;gap:4px}
+.m-utilbar .g4-role{background:#0f2a4a;color:#f3dfa6;border-color:#0f2a4a}
+.m-utilbar .g4-back,.m-utilbar .g4-lang,.m-utilbar .logout-btn{min-height:32px!important;padding:4px 11px!important;font-size:12px;border-radius:8px;font-weight:700;cursor:pointer}
+.m-utilbar .g4-back{background:#f5f8fc;border:1px solid #d4dfec;color:#123052}
+.m-utilbar .g4-back:hover{background:#e9f1fa;border-color:#b8c8dc}
+.m-utilbar .g4-lang{background:#fffaf0;border:1px solid #dcc27d;color:#123052}
+.m-utilbar .g4-lang:hover{background:#fdf2d6}
+.m-utilbar .logout-btn{background:#fff5f5;border:1px solid #efc6c6;color:#982c37}
+
+/* Open Workspace Shell – 252px open / 72px icon rail collapsed, content side always expands to 100% remaining width */
+main.wrap.m-shell{max-width:none!important;width:100%;padding:0!important;margin:0;display:grid;grid-template-columns:252px minmax(0,1fr);align-items:start;min-height:calc(100vh - 104px)}
+body.m-side-collapsed main.wrap.m-shell{grid-template-columns:72px minmax(0,1fr)}
+
+/* Persistent Sidebar Navigation */
+#nav.g4m{position:sticky;top:60px;height:calc(100vh - 104px);max-height:calc(100vh - 60px);overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;gap:0;padding:8px 10px 10px!important;margin:0!important;border:0!important;border-inline-end:1px solid #d8e2ee!important;border-radius:0!important;background:#ffffff!important;box-shadow:none!important;backdrop-filter:none;z-index:30;scrollbar-width:thin}
+#nav.g4m button:before{display:none!important;content:none!important}
+.m-sb-head{display:none;align-items:center;justify-content:space-between;padding:4px 6px 10px;border-bottom:1px solid #e4ebf3;margin-bottom:8px;font-weight:800;color:var(--n);font-size:15px}
+.m-sb-close{border:1px solid var(--line);background:#f7f9fc;color:var(--n);border-radius:8px;width:36px;height:36px;cursor:pointer;font-size:16px}
+.m-sb-tiers{display:flex;flex-direction:column;gap:8px;flex:1 1 auto}
+.m-nav-tier{display:flex;flex-direction:column;gap:2px}
+.m-nav-tier[hidden]{display:none!important}
+.m-tier-label{font-size:11px;font-weight:800;color:#73849b;padding:3px 10px 2px;letter-spacing:.3px;user-select:none}
+.m-tier-secondary{padding-top:8px;border-top:1px solid #e6edf5}
+.m-tier-system{margin-top:auto;padding-top:8px;border-top:1px solid #e2eaf3;background:#f7f9fc;border-radius:12px;padding:7px 6px}
+.m-tier-system .m-tier-label{color:#64748b}
+#nav .g4m-groups{display:flex;flex-direction:column;gap:2px;overflow:visible;padding:0}
+#nav .m-nav-item{display:flex;align-items:center;justify-content:flex-start;gap:10px;width:100%;text-align:start;border:1px solid transparent;border-radius:10px;background:transparent;color:#173454;font-weight:700;font-size:13.5px;min-height:39px;padding:6px 10px;cursor:pointer;box-shadow:none;position:relative;transition:background .15s ease,color .15s ease,border-color .15s ease}
+#nav .m-nav-item[data-tier="primary"]{font-size:14px;min-height:41px;color:#0e2745}
+#nav .m-nav-item[data-tier="secondary"]{font-size:13.5px;font-weight:600;color:#274463;min-height:38px}
+#nav .m-nav-item[data-tier="system"]{font-size:13px;font-weight:600;color:#475e78;min-height:37px}
+#nav .m-nav-item .m-ico{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:8px;background:#eef3f9;color:#1b426f;flex:0 0 28px;transition:background .15s ease,color .15s ease}
+#nav .m-nav-item[data-tier="system"] .m-ico{background:#e7eef6;color:#4d6580}
+#nav .m-nav-item .m-ico svg{width:17px;height:17px}
+#nav .m-nav-item .l{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#nav .m-nav-item:hover{background:#edf3fa;color:#081b33;border-color:#d5e1ee;transform:none;box-shadow:none}
+#nav .m-nav-item:hover .m-ico{background:#dfe9f5;color:#0b2442}
+#nav .m-nav-item.g4m-on{background:linear-gradient(125deg,#091f3a,#163e6a);color:#ffffff;border-color:#163e6a;box-shadow:0 4px 12px rgba(9,31,58,.2)}
+#nav .m-nav-item.g4m-on:after{content:"";position:absolute;inset-inline-start:0;top:7px;bottom:7px;width:4px;border-radius:4px;background:var(--g)}
+#nav .m-nav-item.g4m-on .m-ico{background:rgba(214,180,95,.22);color:#f3d88b}
+#nav .m-badge{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#c8a34d;color:#081b33;font-size:11px;font-weight:800;flex:0 0 auto}
+#nav .m-nav-item.g4m-on .m-badge{background:#f3d88b;color:#081b33}
+#nav .m-nav-item[hidden]{display:none!important}
+.m-hidden-sub{display:none!important}
+
+/* Collapsed desktop icon rail */
+body.m-side-collapsed #nav.g4m{padding:12px 8px!important}
+body.m-side-collapsed .m-tier-label,body.m-side-collapsed #nav .m-nav-item .l,body.m-side-collapsed #nav .m-badge{display:none!important}
+body.m-side-collapsed #nav .m-nav-item{justify-content:center;padding:8px;min-height:44px}
+body.m-side-collapsed .m-tier-system{padding:6px 2px}
+
+/* Open Workspace Stage – always expands across 100% of remaining width (no fixed max-width) */
+.m-stage{min-width:0;padding:18px clamp(14px,2vw,28px) 36px;max-width:none!important;width:100%}
+.m-stage .wrap{max-width:none!important;width:100%;padding:0!important;margin:0}
+.m-stage > .page{width:100%;max-width:none}
+#g4Dash .g4-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:850px){#g4Dash .g4-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+main.wrap.m-shell > section.page{grid-column:2}
+.m-ws-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 16px;padding-bottom:12px;border-bottom:1px solid #d8e2ee}
+.m-ws-title-wrap{display:flex;align-items:center;gap:10px;min-width:0}
+.m-ws-ico{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,#0a2240,#18426e);color:#e8ca7b;flex:0 0 36px;box-shadow:0 3px 8px rgba(10,34,64,.16)}
+.m-ws-ico svg{width:19px;height:19px}
+.m-ws-title{margin:0;font-size:clamp(18px,1.6vw,22px);font-weight:800;color:#0b223d;line-height:1.25}
+.m-ws-subtabs{display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap;padding:4px;border-radius:12px;background:#e3ebf4;border:1px solid #d4dfec}
+.m-ws-subtabs[hidden]{display:none!important}
+.m-subtab{border:0;border-radius:9px;background:transparent;color:#2c4868;font-family:inherit;font-size:13px;font-weight:700;padding:7px 14px;min-height:36px;cursor:pointer;white-space:nowrap;transition:background .15s ease,color .15s ease,box-shadow .15s ease}
+.m-subtab:hover{background:rgba(255,255,255,.65);color:#0b223d}
+.m-subtab.on{background:#ffffff;color:#0b223d;box-shadow:0 2px 6px rgba(11,34,61,.12);border-bottom:2px solid var(--g)}
+
+/* Refined open card & section aesthetic */
+.m-stage .card{background:#ffffff;border:1px solid #d9e3ef;border-radius:14px;padding:16px 18px;box-shadow:0 1px 3px rgba(10,30,58,.04),0 6px 18px rgba(10,30,58,.035);margin-bottom:14px}
+.m-stage .card:hover{box-shadow:0 1px 3px rgba(10,30,58,.05),0 8px 22px rgba(10,30,58,.05)}
+.m-stage .g4-tabs{display:inline-flex;gap:4px;flex-wrap:wrap;padding:4px;border-radius:11px;background:#edf2f8;border:1px solid #dce5f0;margin:8px 0 14px}
+.m-stage .g4-tabs button{border:0;border-radius:8px;background:transparent;color:#2b4768;font-weight:700;font-size:13px;padding:7px 13px;min-height:36px;cursor:pointer;box-shadow:none}
+.m-stage .g4-tabs button:hover{background:rgba(255,255,255,.7);color:#0b223d;transform:none}
+.m-stage .g4-tabs button.on{background:#0c2544;color:#fff;box-shadow:0 2px 7px rgba(12,37,68,.2)}
+.m-stage .g4-kpi{background:#fff;border:1px solid #d9e3ef;border-radius:12px;padding:13px 14px;transition:border-color .15s ease,box-shadow .15s ease,transform .15s ease}
+.m-stage .g4-kpi:hover{border-color:#c8a34d;box-shadow:0 6px 16px rgba(11,34,61,.08);transform:translateY(-1px)}
+.m-stage .g4-filterbar{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;align-items:center;margin-bottom:12px}
+.m-stage .g4-filterbar>input,.m-stage .g4-filterbar>select{width:100%;min-height:42px}
+.m-stage .g4-filterbar>label{display:flex;gap:6px;align-items:center;font-size:13px;margin:0}
+.m-stage .g4-filterbar>.btn{min-height:42px}
+
+/* Mobile Quick Primary Bar & Slide-Over Drawer (<1024px) */
+.m-mobile-quick{display:none}
+.m-backdrop{display:none;position:fixed;inset:0;background:rgba(8,27,51,.46);z-index:88;backdrop-filter:blur(2px)}
+body.m-drawer-open .m-backdrop{display:block}
+
+@media (max-width:1023px){
+  .m-mobile-only{display:inline-flex}
+  .m-desktop-only{display:none}
+  main.wrap.m-shell,body.m-side-collapsed main.wrap.m-shell{display:block;width:100%;max-width:100%}
+  #nav.g4m{display:none!important;position:fixed;top:0;bottom:0;inset-inline-start:0;width:min(300px,84vw);max-width:100vw;height:100vh;max-height:100vh;z-index:90;border-inline-end:1px solid #d8e2ee!important;box-shadow:0 20px 50px rgba(8,27,51,.3)!important;padding:12px 10px 16px!important}
+  body.m-drawer-open #nav.g4m{display:flex!important}
+  body.m-drawer-open{overflow:hidden}
+  .m-sb-head{display:flex}
+  .m-mobile-quick{display:flex;gap:6px;overflow-x:auto;padding:8px 0 10px;margin:-6px 0 10px;border-bottom:1px solid #dce5f0;scrollbar-width:none;-webkit-overflow-scrolling:touch;max-width:100%}
+  .m-mobile-quick::-webkit-scrollbar{display:none}
+  .m-mq-btn{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:7px 12px;border-radius:10px;border:1px solid #d5e0ec;background:#fff;color:#143252;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap}
+  .m-mq-btn .m-ico{display:inline-flex;color:#1b426f}.m-mq-btn .m-ico svg{width:16px;height:16px}
+  .m-mq-btn.g4m-on{background:linear-gradient(125deg,#091f3a,#173f6b);color:#fff;border-color:#173f6b}
+  .m-mq-btn.g4m-on .m-ico{color:#f3d88b}
+  .m-mq-more{background:#f5f8fc;border-style:dashed;color:#2b4768}
+  .m-hdr-search{width:min(260px,42vw);min-width:140px}
+}
+@media (max-width:680px){
+  header.brand-header.m-header{padding:8px 10px!important}
+  header.brand-header.m-header .brand-identity{flex-wrap:wrap;gap:8px;max-width:100%}
+  header.brand-header.m-header .brand-identity>div{flex:1 1 0;min-width:0;overflow:hidden}
+  header.brand-header.m-header .brand-logo{width:40px;height:30px}
+  header.brand-header.m-header .brand-identity b{font-size:13.5px;overflow:hidden;text-overflow:ellipsis;max-width:100%;display:block}
+  .m-gen-pill{display:none}
+  .m-hdr-search{order:3;width:100%;min-width:0;margin-inline-start:0}
+  .m-utilbar{padding:6px 10px;gap:5px}
+  .m-utilbar .tag{font-size:11px;padding:3px 8px;max-width:100%;white-space:normal}
+  .m-stage{padding:10px 10px 28px;max-width:100%}
+  .m-stage .card{padding:13px 12px}
+  .m-stage .tablewrap{max-width:100%}
+  .m-ws-head{gap:8px;margin-bottom:12px;padding-bottom:10px}
+  .m-ws-subtabs{width:100%;overflow-x:auto;flex-wrap:nowrap}
+}
+/* Home Quick Actions Bar, Compact Alert Strip, & Accented KPI Cards */
+.m-quickbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:#ffffff;border:1px solid #d5e0ec;border-radius:14px;padding:10px 14px;margin-bottom:12px;box-shadow:0 2px 8px rgba(10,30,58,.04)}
+.m-quickbar[hidden]{display:none!important}
+.m-quickbar-label{font-size:13px;font-weight:800;color:#123052;white-space:nowrap}
+.m-quickbar-btns{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.m-quickbar-btns .btn{min-height:38px;padding:7px 14px;font-size:13px}
+.m-alert-strip{display:flex!important;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 14px!important;background:linear-gradient(110deg,#fffdf6,#fff8e6)!important;border-color:#e8d39a!important;border-inline-start:4px solid var(--g)!important}
+.m-alert-head{display:flex;align-items:center;gap:6px;color:#102a4c;font-size:13.5px;white-space:nowrap}
+.m-alert-body{flex:1 1 240px;font-size:13px;color:#4a3c16;line-height:1.55}
+.m-kpi-grid{gap:11px!important}
+.m-kpi-card{cursor:pointer;position:relative;border-top:3px solid #163e6a!important;padding:14px 16px!important;margin-bottom:0!important;transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease}
+.m-kpi-card:hover{transform:translateY(-2px);box-shadow:0 8px 20px rgba(10,34,64,.10)!important}
+.m-kpi-card .val{font-size:clamp(19px,1.7vw,23px);margin:6px 0 4px;letter-spacing:-.2px}
+.m-kpi-card.m-acc-gold{border-top-color:var(--g)!important}
+.m-kpi-card.m-acc-ok{border-top-color:var(--green)!important}
+.m-kpi-card.m-acc-warn{border-top-color:#d48c1c!important}
+.m-legacy-details{padding:12px 16px!important;background:#f8fafd!important}
+.m-legacy-details>summary::-webkit-details-marker{display:none}
+@media (max-width:680px){
+  .m-quickbar{padding:10px}
+  .m-quickbar-btns{width:100%}
+  .m-quickbar-btns .btn{flex:1 1 calc(50% - 4px);text-align:center}
+}
+/* Accessible focus & comfortable touch targets */
+#nav .m-nav-item:focus-visible,.m-subtab:focus-visible,.m-mq-btn:focus-visible,#g4Search:focus-visible,.m-icon-btn:focus-visible{outline:3px solid var(--g);outline-offset:1px}
+@media print{#nav.g4m,.m-utilbar,.m-mobile-quick,.m-ws-subtabs,header.brand-header,.m-backdrop{display:none!important}main.wrap.m-shell{display:block!important}.m-stage{padding:0!important}}
 `;
 document.head.appendChild(css);
-// a reload with "#page" in the address makes the browser jump to that page's section when the app appears (the logo
-// header scrolls away); until the user first touches the page, such a jump is undone
+
+// Undo browser hash-anchor scroll jump on initial load
 (function keepTop(){let user=false;const stop=()=>{user=true};['pointerdown','keydown','wheel','touchstart'].forEach(e=>window.addEventListener(e,stop,{once:true,passive:true,capture:true}));
   const onScroll=()=>{if(!user&&location.hash&&scrollY>0)window.scrollTo(0,0)};window.addEventListener('scroll',onScroll,{passive:true});
   setTimeout(()=>window.removeEventListener('scroll',onScroll),8000)})();
@@ -9587,6 +10194,45 @@ G4.dict&&G4.dict(Object.fromEntries(Object.entries({"بدون تاريخ في ا
 <script type="text/x-marami-deferred">
 // English dictionary – part Z2 (GEN 4.3 hotfix: Master Customer Database approval) – only keys not translated yet
 G4.dict&&G4.dict(Object.fromEntries(Object.entries({"اعتماد ملف قائمة العملاء في سجل الاستيراد خطوة مختلفة.":"Approving the customer list file in the import log is a different step.","اضغط «اعتماد كقاعدة العملاء الرئيسية» في مركز البيانات ← الاستيراد.":"Press «Approve as the Master Customer Database» in Data Center → Import.","يعتمدها مسؤول النظام من مركز البيانات ← الاستيراد.":"The System Administrator approves it in Data Center → Import.","فتح مكان الاعتماد":"Open the approval","الاعتماد يُحفظ على السحابة لكل الأجهزة – انتظر حتى يكتمل الاتصال بالسحابة ثم أعد المحاولة.":"The approval is saved in the cloud for every device – wait until the cloud connection is ready, then try again.","لم يُحفظ الاعتماد على السحابة":"The approval was not saved in the cloud","لم يتغير شيء. أعد المحاولة وأنت متصل بحساب مسؤول النظام.":"Nothing changed. Try again while connected, with the System Administrator account.","قاعدة العملاء الرئيسية لم تُعتمد بعد":"The Master Customer Database is not approved yet","اعتماد ملف قائمة العملاء في سجل الاستيراد خطوة مختلفة ولا يكفي.":"Approving the customer list file in the import log is a different step and is not enough.","يعتمدها مسؤول النظام من هذه الصفحة.":"The System Administrator approves it on this page.","اكتمل استيراد ملف العملاء":"The customer list import is completed","قاعدة العملاء الرئيسية لم تُعتمد بعد – بدونها لا تُسجَّل المبيعات ولا الأهداف ولا التحصيلات ولا الزيارات.":"The Master Customer Database is not approved yet – without it no sales, targets, collections or visits can be recorded.","إذا كانت هناك ملفات عملاء أخرى لم تُرفع بعد أو استثناءات تحتاج مراجعة، اختر «إلغاء» واعتمدها لاحقًا من مركز البيانات ← الاستيراد.":"If other customer files are not uploaded yet or exceptions need review, choose «Cancel» and approve it later in Data Center → Import."}).filter(([k])=>!(G4.DICT&&k in G4.DICT))));
+</script>
+<script type="text/x-marami-deferred">
+// English dictionary – part Z3 (GEN 4.4 Open Workspace & Inline Workflows)
+G4.dict&&G4.dict(Object.fromEntries(Object.entries({
+  "العمل اليومي":"Daily Work","المتابعة والإدارة":"Management & Reports","النظام والإعدادات":"System & Settings",
+  "أقسام العمل":"Workspace Menu","فتح القائمة":"Open menu","طي / توسيع القائمة":"Collapse / expand sidebar",
+  "ابحث عن عميل، فاتورة، أو شاشة…":"Search customer, invoice, or screen…","المزيد":"More",
+  "الرئيسية":"Home","المبيعات":"Sales","التحصيل":"Collections","الزيارات":"Visits","المديونيات":"Receivables",
+  "التقارير":"Reports","المناديب":"Team","البيانات":"Data","المزامنة":"Sync","الإعدادات":"Settings",
+  "المناديب والأهداف":"Team & Targets","البيانات والاعتماد":"Data & Approvals","النسخ والمزامنة":"Backup & Sync",
+  "نظرة عامة":"Overview","مركز التشخيص GEN 4":"GEN 4 Diagnostics","دليل العملاء":"Customer Directory",
+  "السجل الشهري":"Monthly Register","التحصيلات والمهام":"Collections & Tasks","سجل التحصيل الشهري":"Monthly Collections",
+  "سجل الزيارات":"Visits Log","خطة الزيارات اليومية":"Daily Visit Plan","الفواتير المفتوحة":"Open Invoices",
+  "تحليل النمو والأداء":"Growth & Analytics","تقرير التطوير":"Engineering Report","المناديب والمناطق":"Reps & Regions",
+  "تقييم الأداء":"Rep Scorecard","مركز البيانات والاستيراد":"Data Center & Import",
+  "إجراءات سريعة":"Quick Actions","＋ إضافة عميل":"＋ Add Customer","إضافة عميل":"Add Customer",
+  "＋ تسجيل مبيعة":"＋ Record Sale","تسجيل مبيعة":"Record Sale","＋ تسجيل تحصيل":"＋ Record Payment","تسجيل تحصيل":"Record Payment",
+  "＋ تسجيل زيارة":"＋ Record Visit","+ تسجيل زيارة":"+ Record Visit","تسجيل زيارة":"Record Visit","عرض التقارير":"View Reports",
+  "طباعة التقرير":"Print Report","تصدير Excel / CSV":"Export Excel / CSV","طباعة الملف":"Print Profile","أرشفة العميل":"Archive Customer",
+  "ملف العميل":"Customer Profile","كشف الحساب":"Statement","حفظ التعديلات":"Save Changes","تم حفظ بيانات العميل":"Customer details saved",
+  "تمت إضافة العميل":"Customer added","أدخل البيانات الأساسية مباشرة هنا بدون نافذة منبثقة، ثم احفظ.":"Enter the basic details directly here without a popup, then save.",
+  "اسم العميل *":"Customer Name *","كود العميل *":"Customer Code *","المندوب المسؤول *":"Assigned Rep *",
+  "رقم الهاتف (اختياري)":"Phone (optional)","الموقع / الحي (اختياري)":"Location / Area (optional)",
+  "متابعة التشغيل والاعتماد":"Operations & Approvals","الرصيد الحالي الصافي":"Net Current Balance",
+  "طلبات بانتظار الاعتماد":"Pending Approvals","إدخالات مناديب معلقة":"Pending Rep Entries",
+  "صافي مبيعات الشهر":"Net monthly sales","من الهدف الشهري":"Of monthly target","المتبقي للهدف":"Remaining to target",
+  "الفجوة الحالية":"Current gap","فوق الهدف":"Above target","الأداء حتى اليوم":"Performance to date",
+  "الزيارات هذا الشهر":"Visits This Month","مكتملة من المخطط":"Completed of planned","إجمالي المديونيات":"Total Receivables",
+  "فواتير Outstanding المفتوحة":"Open Outstanding invoices","ملخص العمليات المعلقة وفصل الأداء الرسمي":"Pending Operations Summary",
+  "عرض / إخفاء":"Show / Hide","إغلاق":"Close","إخفاء":"Hide","تراجع":"Cancel","تأكيد الإلغاء":"Confirm Cancellation",
+  "تأكيد الرفض":"Confirm Rejection","تأكيد الإغلاق":"Confirm Close","اكتب سبب الرفض":"Enter rejection reason",
+  "تأكيد الإلغاء بقيد عكسي":"Confirm Reversal","أدخل سبب الإغلاق":"Enter close reason","تم إغلاق الاستثناء":"Exception closed",
+  "تم حفظ التعديل":"Changes saved","تم إلغاء الزيارة":"Visit cancelled","تعديل الزيارة":"Edit Visit",
+  "تاريخ السريان للطلبات الجديدة":"Effective date for new requests","تاريخ السريان":"Effective date",
+  "اختر منطقة واحدة على الأقل.":"Select at least one region.","إرسال طلب الإقفال":"Submit closure request",
+  "سبب الإقفال مطلوب":"Closure reason is required","إرسال الطلب":"Submit request","حفظ الموقع":"Save location",
+  "الإحداثيات (مثال 24.7136, 46.6753) أو رابط خرائط Google":"Coordinates (e.g. 24.7136, 46.6753) or Google Maps link",
+  "الزيارة سجل مستقل ولا تُستنتج من وجود فاتورة أو تحصيل. الفواتير والتحصيلات في نفس اليوم تُربط بالزيارة تلقائيًا ويمكن تعديل الربط مباشرة داخل الصف.":"A visit is an independent record. Same-day invoices and collections link automatically and can be edited inline."
+}).filter(([k])=>!(G4.DICT&&k in G4.DICT))));
 </script>
 <script type="text/x-marami-deferred">G4.start()</script>
 <script data-now>(function(){function run(){var l=document.querySelectorAll('script[type="text/x-marami-deferred"]');for(var i=0;i<l.length;i++){var o=l[i],s=document.createElement("script");s.text=o.text;o.parentNode.replaceChild(s,o)}}var r=window.MaramiStore&&window.MaramiStore.ready;(r||Promise.resolve()).then(run,run)})();</script></body></html>
