@@ -1686,13 +1686,15 @@ const docId=(col,key)=>col+'~'+encodeURIComponent(String(key)).replace(/\./g,'%2
 // authoritative: when a record arrives, these values overwrite the same fields inside it, so a client
 // cannot pass the rules with one value and store another one inside the JSON.
 const META_FIELDS=['repCode','regionId','sectorId','status','requestedBy','createdBy','importId','correctionApprovalId'];
+// GEN 4.5 (security S2): requests also carry their TYPE on top, so the rules can check who may decide them
+const META_FIELDS_REQ=META_FIELDS.concat(['type']);const metaFieldsOf=col=>col==='g2Requests'?META_FIELDS_REQ:META_FIELDS;
 // collections every signed-in user may read (reference data); everything else is read by scope
 const SHARED_COLS=new Set(['db.reps','db.regions','db.sectors','db.priceLists','dbMeta','db.imports','db.targetCycleIndex']);   // GEN 4.2: cycle headers (dates, status – no per-rep figures) for every device   // import job status lets every device hold half-finished imports
 function metaOf(col,key,val){
   const m={};
   if(SHARED_COLS.has(col))m.scope='shared';
   if(!val||typeof val!=='object')return m;
-  META_FIELDS.forEach(f=>{if(val[f]!=null&&val[f]!=='')m[f]=String(val[f])});
+  metaFieldsOf(col).forEach(f=>{if(val[f]!=null&&val[f]!=='')m[f]=String(val[f])});
   if(col==='visitPlans'){const i=String(key).lastIndexOf('_');if(i>0)m.repCode=String(key).slice(i+1)}
   if(col==='db.imports'&&val.lease&&val.lease.by)m.leaseBy=String(val.lease.by);
   if(SHARED_COLS.has(col)){delete m.repCode}   // reps carry their own code as "code", not as a scope
@@ -1966,6 +1968,17 @@ function recordConflict(ch,local){
     try{window.dispatchEvent(new CustomEvent('marami:conflict',{detail:{col:ch.col,key:ch.key}}))}catch(x){}
   }catch(x){}
 }
+// GEN 4.5 (RC, #18): rebuild a record object IN PLACE with exactly the fields, values and field order of the incoming
+// version. Nested objects that changed are rebuilt the same way (same objects); nested objects whose text is unchanged are
+// not touched; arrays and plain values are taken as they come. True when the object's text is now the incoming text.
+function updateInPlace(o,v){
+  const plain=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+  if(!plain(o)||!plain(v))return false;
+  const rebuild=(a,b)=>{if(JSON.stringify(a)===JSON.stringify(b))return a;
+    const old={};Object.keys(a).forEach(f=>{old[f]=a[f];delete a[f]});
+    Object.keys(b).forEach(f=>{a[f]=plain(old[f])&&plain(b[f])?rebuild(old[f],b[f]):b[f]});return a};
+  try{rebuild(o,v);return JSON.stringify(o)===JSON.stringify(v)}catch(e){return false}
+}
 function applyRemote(changes,force){
   if(!changes.length)return;
   const {recs}=collect();
@@ -1995,7 +2008,7 @@ function applyRemote(changes,force){
     let applied=incomingHash;
     if(merged){const p=state.pend&&state.pend[id];if(p){p.base=ch.json;p.h=hash(JSON.stringify(val))}trackDirty=true;
       if(merged.fields.length)mergeReports.push({ch,localJson:local.json,merged})}
-    if(!merged&&val&&typeof val==='object'&&ch.meta){let copied=false;META_FIELDS.forEach(f=>{if(ch.meta[f]!=null&&val[f]!==ch.meta[f]){val[f]=ch.meta[f];copied=true}});
+    if(!merged&&val&&typeof val==='object'&&ch.meta){let copied=false;metaFieldsOf(ch.col).forEach(f=>{if(ch.meta[f]!=null&&val[f]!==ch.meta[f]){val[f]=ch.meta[f];copied=true}});
       // the copy is what the cloud already says: mark the record as synced as stored (receiving data never causes an upload)
       if(copied)applied=hash(JSON.stringify(val))}
     const col=ch.col;
@@ -2029,7 +2042,9 @@ function applyRemote(changes,force){
         val.files=(val.files||[]).map(m=>{const of=oldFiles.get(String(m.id));const data=of&&typeof of.data==='string'?of.data:(pendingFileData[m.id]??null);delete pendingFileData[m.id];return {...m,data}});
         if(ch.key===chosen)chosenC=true;
       }
-      if(i>=0)arr[i]=val;else arr.push(val);
+      // GEN 4.5 (RC, #18): an import job is held by the import engine while it runs – it is updated in place (same object,
+      // the cloud's field order) so the engine never finishes on a detached copy; any other record is replaced as before
+      if(i>=0){if(!(k==='imports'&&updateInPlace(arr[i],val)))arr[i]=val}else arr.push(val);
       state.shadow[id]=applied;
     }
   });
@@ -2375,7 +2390,7 @@ function firestoreBackend({app,fs}){
         list.forEach(d=>{
           if(d.metadata.hasPendingWrites)return;                   // our own write echo
           const x=d.data({serverTimestamps:'none'});if(!x||!x.col)return;
-          const meta={};META_FIELDS.forEach(f=>{if(x[f]!=null)meta[f]=x[f]});
+          const meta={};metaFieldsOf(x.col).forEach(f=>{if(x[f]!=null)meta[f]=x[f]});
           changes.push({col:x.col,key:x.key,json:x.json||'',deleted:!!x.deleted,ts:x._ts?x._ts.toMillis():0,meta});
         });
         if(changes.length||!fromCache||!state.bootstrapped)cb(changes,{fromCache,scoped:!!(syncScope&&syncScope.repCode)});
@@ -2394,7 +2409,7 @@ function firestoreBackend({app,fs}){
       return fs.runTransaction(fdb,async tx=>{
         const stale=[];revived.length=0;
         for(const c of check){const snap=await tx.get(fs.doc(col,c.id));if(!snap.exists())continue;const x=snap.data({serverTimestamps:'none'});if(!x||x.deleted||!x.json){if(x&&x.deleted&&c.expect!==undefined)revived.push(c.id);continue}
-          const h=hash(x.json);if(h!==c.expect&&h!==c.mine){const meta={};META_FIELDS.forEach(f=>{if(x[f]!=null)meta[f]=x[f]});stale.push({col:x.col,key:x.key,json:x.json,deleted:false,meta,srvTs:x._ts&&x._ts.toMillis?x._ts.toMillis():0})}}
+          const h=hash(x.json);if(h!==c.expect&&h!==c.mine){const meta={};metaFieldsOf(x.col).forEach(f=>{if(x[f]!=null)meta[f]=x[f]});stale.push({col:x.col,key:x.key,json:x.json,deleted:false,meta,srvTs:x._ts&&x._ts.toMillis?x._ts.toMillis():0})}}
         if(stale.length)throw Object.assign(new Error('newer cloud version'),{code:'stale',stale});
         docs.forEach(d=>tx.set(fs.doc(col,d.id),docData(d,by)));
       },{maxAttempts:5}).then(r=>{revived.forEach(id=>{const i=id.indexOf('~');recordDeleteConflict(id.slice(0,i),decodeURIComponent(id.slice(i+1)))});return r});
@@ -2410,8 +2425,8 @@ function firestoreBackend({app,fs}){
     async listAll(){const s=await fs.getDocsFromServer(col);return s.docs.map(d=>({id:d.id,...d.data({serverTimestamps:'none'})}))},
     async deleteIds(ids){if(PREVIEW_READONLY)throw new Error('preview: read-only');for(let i=0;i<ids.length;i+=400){const b=fs.writeBatch(fdb);ids.slice(i,i+400).forEach(id=>b.delete(fs.doc(col,id)));await b.commit()}},
     // read the server copy of one document (to undo a refused local change)
-    async readServer(id){const s=await fs.getDocFromServer(fs.doc(col,id));if(!s.exists())return null;const x=s.data({serverTimestamps:'none'});const meta={};META_FIELDS.forEach(f=>{if(x[f]!=null)meta[f]=x[f]});return {col:x.col,key:x.key,json:x.json||'',deleted:!!x.deleted,meta,srvTs:x._ts&&x._ts.toMillis?x._ts.toMillis():0}},
-    async readOne(id){const s=await fs.getDoc(fs.doc(col,id));if(!s.exists())return null;const x=s.data({serverTimestamps:'none'});const meta={};META_FIELDS.forEach(f=>{if(x[f]!=null)meta[f]=x[f]});return {col:x.col,key:x.key,json:x.json||'',deleted:!!x.deleted,meta}},
+    async readServer(id){const s=await fs.getDocFromServer(fs.doc(col,id));if(!s.exists())return null;const x=s.data({serverTimestamps:'none'});const meta={};metaFieldsOf(x.col).forEach(f=>{if(x[f]!=null)meta[f]=x[f]});return {col:x.col,key:x.key,json:x.json||'',deleted:!!x.deleted,meta,srvTs:x._ts&&x._ts.toMillis?x._ts.toMillis():0}},
+    async readOne(id){const s=await fs.getDoc(fs.doc(col,id));if(!s.exists())return null;const x=s.data({serverTimestamps:'none'});const meta={};metaFieldsOf(x.col).forEach(f=>{if(x[f]!=null)meta[f]=x[f]});return {col:x.col,key:x.key,json:x.json||'',deleted:!!x.deleted,meta}},
     fdb,fs
   };
   function docData(d,by){
@@ -3028,6 +3043,32 @@ A.downloadPdf=async(up)=>{
   const url=URL.createObjectURL(new Blob([u8],{type:'application/pdf'}));const a=document.createElement('a');a.href=url;a.download=up.fileName||(up.id+'.pdf');document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);
 };
 
+// ---------------------------------------------------------------- GEN 4.5 (P2): copy of an imported Excel / CSV file
+// Content-addressed (the file's SHA-256): the same file is stored once. Kind 'xlsx' needs the archive rule to accept it
+// (proposal, not deployed): until then the write is refused and the import job says so – the import itself goes on.
+A.id.file=(sha,n)=>`upl~${A.enc(sha)}~file~${n}`;
+A.getFile=async(sha,parts,fileSha256,server)=>{const chunks=[];let total=0;
+  for(let i=0;i<parts;i++){const d=await readDoc(A.id.file(sha,i),server);if(!d||!d.data)throw new Error(G4.t('نسخة الملف تالفة')+' (part '+i+')');
+    const u=d.data.toUint8Array();if(await A.sha256(u)!==d.sha256)throw new Error(G4.t('نسخة الملف تالفة')+' (part '+i+')');chunks.push(u);total+=u.length}
+  const out=new Uint8Array(total);let off=0;chunks.forEach(c=>{out.set(c,off);off+=c.length});
+  if(fileSha256&&await A.sha256(out)!==fileSha256)throw new Error(G4.t('نسخة الملف تالفة'));return out};
+A.putFile=async(u8,meta)=>{
+  if(!(u8 instanceof Uint8Array))u8=new Uint8Array(u8);
+  if(u8.length>A.PDF_LIMIT)throw new Error(G4.t('الملف أكبر من 10 ميجابايت'));
+  const {fs}=fb();const fileSha256=await A.sha256(u8);const parts=Math.max(1,Math.ceil(u8.length/A.PART));
+  if(await A.exists(A.id.file(fileSha256,0)))return {parts,fileSha256,size:u8.length,reused:true};   // immutable: never written twice
+  const items=[];
+  for(let i=0;i<parts;i++){const part=u8.subarray(i*A.PART,Math.min(u8.length,(i+1)*A.PART));
+    items.push({id:A.id.file(fileSha256,i),size:part.length,doc:envelope({kind:'xlsx',ref:fileSha256,part:i,parts,size:part.length,sha256:await A.sha256(part),fileSha256,
+      fileName:(meta&&meta.fileName)||'',mime:(meta&&meta.mime)||'',data:fs.Bytes.fromUint8Array(part)})})}
+  await writeAll(items);
+  const back=await A.getFile(fileSha256,parts,fileSha256,true);if(back.length!==u8.length)throw new Error('archive verify: size');
+  return {parts,fileSha256,size:u8.length};
+};
+A.downloadFile=async(info,fileName)=>{const u8=await A.getFile(info.fileSha256,info.parts,info.fileSha256,false);
+  const url=URL.createObjectURL(new Blob([u8],{type:info.mime||'application/octet-stream'}));const a=document.createElement('a');a.href=url;a.download=fileName||'file';
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000)};
+
 // ---------------------------------------------------------------- JSON parts (statement lines, cycle rows)
 A.putJson=async(idOf,list,meta)=>{
   meta=meta||{};const per=meta.per||A.LINES_PER_PART;const parts=Math.max(1,Math.ceil(list.length/per));const items=[];
@@ -3351,6 +3392,7 @@ window.fill=function(){
     const vr=G4.$('visitRep');if(vr){const cur=vr.value;const reps=G4.reps();const want=['',...reps.map(x=>String(x.code))];
       if([...vr.options].map(o=>o.value).join('|')!==want.join('|')){vr.innerHTML='<option value="">'+G4.esc(G4.t('اختر المندوب'))+'</option>'+reps.map(x=>`<option value="${G4.esc(x.code)}">${G4.esc(x.name)} (${G4.esc(x.code)})</option>`).join('');if(want.includes(cur))vr.value=cur}}
     ['sr','newCustomerRep'].forEach(id=>{const s=G4.$(id);if(!s)return;[...s.options].forEach(o=>{const rp=G4.rep(o.value);if(rp&&rp.active===false)o.remove()})});
+    {const s=G4.$('newCustomerRep');if(s&&G4.isApprovedRep)[...s.options].forEach(o=>{if(o.value&&!G4.isApprovedRep(o.value))o.remove()})}   // GEN 4.5 (P1/D1)
     // E2E-XL fix (#16): a supervisor / sector manager lists only the representatives of his scope
     if(G4.session.role&&G4.session.role!=='rep'&&G4.session.role!=='admin'&&!G4.session.devMode)['sr','filter','dashRepFilter','reportRep','visitRep','debtRep','newCustomerRep'].forEach(id=>{const x=G4.$(id);if(!x)return;[...x.options].forEach(o=>{const rp=o.value&&G4.rep(o.value);if(rp&&!G4.visibleRep(rp))o.remove()})});
     if(G4.session.role==='rep'){const me=String(G4.session.profile?.repCode||'');['sr','filter','dashRepFilter','reportRep','visitRep','debtRep'].forEach(id=>{const s=G4.$(id);if(!s)return;[...s.options].forEach(o=>{if(o.value&&o.value!==me)o.remove()});if(id!=='filter'&&id!=='dashRepFilter'&&id!=='reportRep'&&id!=='debtRep')s.value=me})}
@@ -3380,9 +3422,12 @@ window.createCustomerFromForm=function(){
     if(m&&m.ambiguous)return alert(G4.t('الكود يطابق أكثر من عميل موجود')+': '+m.ambiguous.map(x=>x.code).join('، '));
     if(m&&m.suggestion&&!confirm(G4.t('كود مشابه لعميل موجود')+': '+m.suggestion.code+' – '+(m.suggestion.name||'')+'\n'+G4.t('متأكد أنه عميل جديد مختلف؟')))return;
   }
+  // GEN 4.5 (P1/D1): a new customer is given to an approved rep only
+  const nr=String((G4.$('newCustomerRep')||{}).value||'');if(nr&&G4.isApprovedRep&&!G4.isApprovedRep(nr))return alert(G4.t('مندوب غير معتمد')+': '+nr);
   const before=(db.customers||[]).length;
   const r=baseCreate.apply(this,arguments);
-  if((db.customers||[]).length>before){const c=db.customers[db.customers.length-1];const rp=G4.rep(c.repCode);c.sectorId=rp?.sectorId||DEF_SECTOR;c.regionId=(rp?.regionIds||[])[0]||DEF_REGION;
+  // GEN 4.5 (P1/D3): the region of a new customer is not taken from its rep (UNASSIGNED until set)
+  if((db.customers||[]).length>before){const c=db.customers[db.customers.length-1];const rp=G4.rep(c.repCode);c.sectorId=rp?.sectorId||DEF_SECTOR;c.regionId=c.regionId||DEF_REGION;
     G4.arr('assignments').push({id:G4.id('ASG'),customerCode:c.code,repCode:String(c.repCode),regionId:c.regionId,sectorId:c.sectorId,from:G4.today(),to:null,by:G4.email(),source:'create'});
     G4.audit('add','customer',c.code,null);G4.save('customer-add');
     // GEN 4.3 (#4/D4.2): rows rejected earlier for this customer can now be linked
@@ -3421,6 +3466,7 @@ G4.requestTransfer=(code,toRep,toRegion,effectiveFrom)=>{
   if(!G4.require('transfers','add',G4.custScope(c)))return;
   const to=G4.rep(toRep);if(!to)return alert(G4.t('المندوب غير موجود.'));
   if(to.active===false)return alert(G4.t('لا يمكن النقل إلى مندوب موقوف.'));
+  if(G4.isApprovedRep&&!G4.isApprovedRep(to.code))return alert(G4.t('مندوب غير معتمد')+': '+to.code);   // GEN 4.5 (P1/D1)
   const eff=effectiveFrom||G4.today();
   const started=G4.arr('assignments').filter(a=>a.customerCode===c.code&&!a.to).map(a=>a.from).filter(Boolean).sort().pop();
   if(started&&eff<started)return alert(G4.t('تاريخ النقل قبل بداية التعيين الحالي')+' ('+started+')');
@@ -3432,6 +3478,7 @@ G4.approvalType('transfer',{module:'transfers',label:'نقل عميل',
   apply(p,req){
     const c=G4.customer(p.customerCode);if(!c)throw new Error('customer not found');
     const to=G4.rep(p.toRep);if(!to)throw new Error('rep not found');
+    if(G4.isApprovedRep&&!G4.isApprovedRep(to.code))throw new Error(G4.t('مندوب غير معتمد')+': '+to.code);   // GEN 4.5 (P1/D1)
     const day=p.effectiveFrom,pd=new Date(day+'T12:00:00');pd.setDate(pd.getDate()-1);
     const prevDay=pd.getFullYear()+'-'+String(pd.getMonth()+1).padStart(2,'0')+'-'+String(pd.getDate()).padStart(2,'0');
     const open=G4.arr('assignments').filter(a=>a.customerCode===c.code&&!a.to);
@@ -3471,6 +3518,7 @@ function repsTab(el){
     const code=G4.$('g4RepCode').value.trim(),name=G4.$('g4RepName').value.trim(),region=G4.$('g4RepRegion').value;
     if(!/^[A-Za-z0-9-]{1,20}$/.test(code))return alert(G4.t('كود المندوب: حروف إنجليزية وأرقام فقط، بدون مسافات أو شرطة سفلية.'));
     if(G4.rep(code))return alert(G4.t('كود المندوب مستخدم من قبل. الأكواد لا تتكرر.'));
+    if(G4.isApprovedRep&&!G4.isApprovedRep(code))return alert(G4.t('مندوب غير معتمد')+': '+code+' – '+G4.t('إضافة مندوب خارج القائمة المعتمدة تحتاج قرار عمل معتمد.'));   // GEN 4.5 (P1/D1)
     if(!name)return alert(G4.t('اكتب اسم المندوب.'));
     const sectorId=G4.arr('regions').find(r=>r.id===region)?.sectorId||DEF_SECTOR;
     db.reps.push({code,repCode:code,name,phone:G4.$('g4RepPhone').value.trim(),regionIds:[region],regionId:region,sectorId,active:true,createdAt:G4.now(),createdBy:G4.email()});
@@ -3938,6 +3986,11 @@ const COL={
   allocated:['allocated','allocatedamount','appliedamount','settledamount','المخصص','المبلغالمخصص','المخصصللفاتورة','المسددمنالفاتورة'],
   reason:['reason','السبب','سببالمرتجع'],
   month:['month','targetmonth','الشهر'],
+  // GEN 4.5 (P1): visit days (one column per day: 1 / 0), frequency / start week, English or Arabic names; English customer name
+  sat:['sat','saturday','السبت','سبت'],sun:['sun','sunday','الأحد','الاحد','أحد','احد'],mon:['mon','monday','الاثنين','الإثنين','اثنين','الاتنين'],
+  tue:['tue','tues','tuesday','الثلاثاء','ثلاثاء'],wed:['wed','wednesday','الأربعاء','الاربعاء','أربعاء','اربعاء'],thu:['thu','thur','thurs','thursday','الخميس','خميس'],
+  fri:['fri','friday','الجمعة','الجمعه','جمعة'],frequency:['frequency','freq','visitfrequency','تكرارالزيارة','التكرار'],startWeek:['startweek','firstweek','weekstart','أسبوعالبداية','اسبوعالبداية'],
+  customerNameEn:['customernameenglish','englishname','nameenglish','customernameen','customername','name'],
   lat:['lat','latitude','خطالعرض'],
   lng:['lng','lon','long','longitude','خطالطول'],
   accuracy:['accuracy','الدقة'],
@@ -4019,7 +4072,7 @@ DC.pickTable=(book,type,want)=>{
 };
 DC.tableRows=(rows,cm)=>(rows||[]).filter(r=>(r||[]).some(v=>String(v==null?'':v).trim()!=='')).map(r=>Object.fromEntries(Object.entries(cm.map).map(([f,i])=>[f,r[i]])));
 const TYPES=DC.TYPES={
-  customers:{label:'العملاء',fields:['customerCode','customerName','repCode','repName','region','phone','location','status','customerType','lat','lng'],required:['customerCode'],perm:'customers'},
+  customers:{label:'العملاء',fields:['customerCode','customerName','repCode','repName','region','phone','location','status','customerType','lat','lng','customerNameEn','sat','sun','mon','tue','wed','thu','fri','frequency','startWeek'],required:['customerCode'],perm:'customers'},
   reps:{label:'المناديب',fields:['code','name','phone','region'],required:['code','name'],perm:'masterdata'},
   sales:{label:'المبيعات (فواتير)',fields:['customerCode','amount','date','invoice','repCode','repName'],required:['customerCode','amount'],perm:'sales',needs:['cutoff']},
   returns:{label:'المرتجعات',fields:['customerCode','amount','date','document','repCode','repName','reason'],required:['customerCode','amount','date'],perm:'sales'},
@@ -4029,6 +4082,187 @@ const TYPES=DC.TYPES={
   targets:{label:'الأهداف (شهري / سنوي / لكل عميل)',fields:['repCode','month','amount','customerCode'],required:['month','amount'],perm:'targets'},
   locations:{label:'مواقع العملاء (GPS)',fields:['customerCode','lat','lng','accuracy'],required:['customerCode','lat','lng'],perm:'locations'},
 };
+
+// ---------------------------------------------------------------- GEN 4.5 (P1/D1): approved representatives
+// Only these representatives are approved by the client (decision 2026-12-06). A customer row of any other rep is refused and
+// goes to the import exceptions: it is never imported and never moved to another rep automatically. The list changes only by
+// an approved business decision (this line) – not from the Settings page. Records already stored are not touched.
+G4.APPROVED_REPS=Object.freeze(['1466','2753','2001','4290','3512']);
+G4.unapprovedRepPolicy=()=>'block';
+G4.isApprovedRep=code=>{const s=String(code==null?'':code).trim();return !s||G4.APPROVED_REPS.includes(s)};
+
+// ---------------------------------------------------------------- GEN 4.5 (P1/D4–D5): visit days
+// The imported plan (customer.visitPlan) and the manual plan (customer.visitPlanManual) are stored apart; the manual plan wins
+// (D4). A day cell is 1, 0, empty (null: not given – never read as 0) or invalid. The old free-text visitDays stays as it was.
+const DAYS=['sat','sun','mon','tue','wed','thu','fri'];
+const V=G4.visit=G4.visit||{};
+V.DAYS=DAYS;V.AR={sat:'السبت',sun:'الأحد',mon:'الاثنين',tue:'الثلاثاء',wed:'الأربعاء',thu:'الخميس',fri:'الجمعة'};
+V.cell=v=>{if(v==null)return null;if(typeof v==='boolean')return v?1:0;if(typeof v==='number')return v===1?1:v===0?0:'invalid';
+  const s=digits(v).trim().toLowerCase();if(s==='')return null;
+  if(['1','x','✓','✔','yes','y','نعم','true'].includes(s))return 1;if(['0','no','n','لا','false'].includes(s))return 0;return 'invalid'};
+V.sig=days=>DAYS.map(d=>days&&days[d]===1?'1':days&&days[d]===0?'0':'-').join('');
+V.list=days=>DAYS.filter(d=>days&&days[d]===1);
+V.label=days=>{const on=V.list(days).map(d=>G4.t(V.AR[d]));const empty=DAYS.filter(d=>!days||days[d]==null).map(d=>G4.t(V.AR[d]));
+  return (on.join('، ')||G4.t('لا يوم'))+(empty.length&&empty.length<7?` (${G4.t('فاضي')}: ${empty.join('، ')})`:empty.length===7?' ('+G4.t('غير محدد')+')':'')};
+// visit columns of an imported row → {days,frequency,startWeek,invalid,empty} (null: the file has no day columns)
+V.fromRow=r=>{if(!r||!DAYS.some(d=>r[d]!==undefined))return null;const days={},invalid=[],empty=[];
+  DAYS.forEach(d=>{const x=V.cell(r[d]);if(x==='invalid'){invalid.push(d);days[d]=null}else{days[d]=x;if(x===null)empty.push(d)}});
+  const n=v=>{if(v==null||String(v).trim()==='')return null;const x=num(v);return Number.isFinite(x)?x:'invalid'};
+  const frequency=r.frequency!==undefined?n(r.frequency):null,startWeek=r.startWeek!==undefined?n(r.startWeek):null;
+  if(frequency==='invalid')invalid.push('Frequency');if(startWeek==='invalid')invalid.push('StartWeek');
+  return {days,frequency:frequency==='invalid'?null:frequency,startWeek:startWeek==='invalid'?null:startWeek,invalid,empty}};
+// imported plan after a file: an EMPTY cell keeps the day known from an earlier file (a blank never erases a visit day)
+V.mergeImport=(prev,inc)=>{const p=prev&&prev.days||{};const days={};DAYS.forEach(d=>{const x=inc.days[d];days[d]=x==null?(p[d]!=null?p[d]:null):x});
+  return {days,frequency:inc.frequency!=null?inc.frequency:(prev&&prev.frequency!=null?prev.frequency:null),startWeek:inc.startWeek!=null?inc.startWeek:(prev&&prev.startWeek!=null?prev.startWeek:null)}};
+V.effective=c=>{if(!c)return null;const m=c.visitPlanManual,i=c.visitPlan;
+  if(m&&m.days)return {days:m.days,frequency:m.frequency!=null?m.frequency:(i?i.frequency:null),startWeek:m.startWeek!=null?m.startWeek:(i?i.startWeek:null),from:'manual',plan:m};
+  if(i&&i.days)return {days:i.days,frequency:i.frequency,startWeek:i.startWeek,from:'import',plan:i};
+  return null};
+// D5: admin everywhere; sector manager and supervisor in their scope; a representative views only
+V.EDIT_ROLES=['admin','sector_manager','supervisor'];
+V.canEdit=c=>{const role=G4.session&&G4.session.role;if(!V.EDIT_ROLES.includes(role))return false;return !!G4.can('customers','edit',G4.custScope?G4.custScope(c):null)};
+// the import of one row: the imported plan is updated; the manual plan stays unless this customer's override was chosen
+V.applyImport=(c,inc,ctx)=>{if(!c||!inc)return {changed:false,replaced:false};const prev=c.visitPlan||null,next=V.mergeImport(prev,inc);
+  const changed=!prev||V.sig(prev.days)!==V.sig(next.days)||prev.frequency!==next.frequency||prev.startWeek!==next.startWeek;
+  if(changed)c.visitPlan={...next,importId:ctx.importId||'',file:ctx.file||'',src:ctx.src||'',at:ctx.at};
+  let replaced=false;
+  if(ctx.override&&c.visitPlanManual){const h=c.visitPlanHistory=Array.isArray(c.visitPlanHistory)?c.visitPlanHistory:[];
+    h.push({...c.visitPlanManual,endedAt:ctx.at,endedBy:ctx.by||'',reason:'import-override',importId:ctx.importId||''});if(h.length>20)c.visitPlanHistory=h.slice(-20);
+    delete c.visitPlanManual;replaced=true}
+  return {changed,replaced}};
+
+// coordinates written as text in one cell ("24.71, 46.67" or with an Arabic comma) – kept as a candidate to verify, never as a
+// verified location
+DC.coordText=v=>{const s=digits(v==null?'':v).replace(/،/g,',').trim();const m=/^(-?\d{1,3}(?:\.\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:\.\d+)?)$/.exec(s);if(!m)return null;
+  const lat=+m[1],lng=+m[2];return lat>=-90&&lat<=90&&lng>=-180&&lng<=180?{lat,lng}:null};
+
+// ---------------------------------------------------------------- GEN 4.5 (P1/D6): source-aware customer workbook
+// A workbook can hold a full list ("Sheet1"), one sheet per representative and status lists ("not active", also WITHOUT a header
+// row). No sheet is the truth by default: every sheet is read, rows are matched by the normalised customer code, values are
+// compared field by field with their sheet and row, and every difference waits for a person's decision (a source / a manual
+// value / keep the stored value / later). Customers without differences import normally; a customer with an unresolved
+// difference in rep, region or visit schedule is held (exceptions) – never resolved silently.
+const SRC=DC.sources={};
+SRC.STATUS_NAME=/^(not\s*active|non\s*active|inactive|in\s*active|غير\s*نشط|غير\s*فعال|موقوف|متوقف|closed)$/i;
+SRC.FLAG_COL=/close\s*shop|closed|مغلق|مقفل|اغلاق|إغلاق/i;
+// compared fields; critical = a customer with an unresolved difference here is held
+SRC.FIELDS=[['repCode','المندوب',true],['region','المنطقة',true],['days','أيام الزيارة',true],['frequency','Frequency',true],['startWeek','StartWeek',true],
+  ['customerName','اسم العميل',false],['customerNameEn','الاسم بالإنجليزي',false],['status','الحالة',false],['phone','الهاتف',false],['location','الموقع',false],['customerType','نوع العميل',false],['lat','خط العرض',false],['lng','خط الطول',false]];
+const colName=i=>{let s='',n=i+1;while(n>0){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=Math.floor((n-1)/26)}return s};
+const blank=v=>v==null||String(v).trim()==='';
+const keyOf=v=>{const s=String(v==null?'':v).trim();return G4.codes&&G4.codes.key?(G4.codes.key(s)||s.toUpperCase()):s.toUpperCase()};
+const vtext=v=>blank(v)?'':String(typeof v==='number'?v:String(v).replace(/\s+/g,' ').trim());
+const repv=vals=>vtext(blank(vals.repCode)?vals.repName:vals.repCode);   // "SalesmanID" may be read as the rep name column
+SRC.KIND={master:'القائمة الكاملة',rep:'ورقة مندوب',status:'قائمة حالة (مؤشر)',unknown:'بنية غير معروفة – لم تُقرأ',empty:'فارغة'};
+SRC.analyze=book=>{
+  const fields=TYPES.customers.fields,sheets=[];
+  (book||[]).forEach((sh,si)=>{const rows=sh.rows||[],name=String(sh.name==null?'':sh.name);
+    const filled=rows.map((r,i)=>({r:r||[],i})).filter(x=>x.r.some(v=>!blank(v)));
+    const info={name,index:si,rows:filled.length,kind:filled.length?'unknown':'empty',headerRow:null,cm:null,repCode:'',records:[],extraCols:[],notes:[]};
+    sheets.push(info);if(!filled.length)return;
+    let best=null;for(let r=0;r<Math.min(20,rows.length);r++){const head=(rows[r]||[]).map(v=>v==null?'':v);if(!head.some(v=>!blank(v)))continue;
+      const cm=mapColumns(head,fields,'customers');if(cm.map.customerCode==null)continue;const n=Object.keys(cm.map).length;if(!best||n>best.n)best={r,cm,n}}
+    const statusName=SRC.STATUS_NAME.test(name.trim());
+    if(best){info.headerRow=best.r+1;info.cm=best.cm;const used=new Set(Object.values(best.cm.map));const width=Math.max(...filled.map(x=>x.r.length),best.cm.head.length);
+      for(let c=0;c<width;c++){if(used.has(c))continue;const h=String(best.cm.head[c]==null?'':best.cm.head[c]).trim();
+        const any=filled.some(x=>x.i>best.r&&!blank(x.r[c]));if(h||any)info.extraCols.push({i:c,header:h||`(${G4.t('عمود بدون عنوان')} ${colName(c)})`,named:!!h,used:any})}
+      filled.filter(x=>x.i>best.r).forEach(x=>{const vals={};Object.entries(best.cm.map).forEach(([f,c])=>{vals[f]=x.r[c]});
+        const extras={};info.extraCols.forEach(e=>{if(!blank(x.r[e.i]))extras[e.header]=x.r[e.i]});
+        if(blank(vals.customerCode)){info.notes.push(`${G4.t('صف بدون كود')}: ${x.i+1}`);return}
+        info.records.push({sheet:name,row:x.i+1,code:String(vals.customerCode).trim(),key:keyOf(vals.customerCode),vals,extras})});
+      info.kind=statusName?'status':'list'}
+    else if(statusName){info.kind='status';info.headerRow=0;info.headerless=true}
+    else info.notes.push(G4.t('لا يوجد سطر عناوين فيه عمود كود العميل'));
+  });
+  // a status list without a header row: its columns are recognised by their content (codes known in the other sheets,
+  // 3–5 digit rep codes, Arabic text, Latin text) – a column is used only when most of its values agree
+  const known=new Set(sheets.flatMap(s=>s.records.map(r=>r.key)));
+  sheets.filter(s=>s.headerless).forEach(s=>{const rows=((book[s.index]||{}).rows||[]).map((r,i)=>({r:r||[],i})).filter(x=>x.r.some(v=>!blank(v)));
+    const width=Math.max(...rows.map(x=>x.r.length));const share=(c,f)=>rows.filter(x=>f(x.r[c])).length/rows.length;
+    const pick=(f,min,taken)=>{let b=-1,bs=0;for(let c=0;c<width;c++){if(taken.includes(c))continue;const v=share(c,f);if(v>=min&&v>bs){b=c;bs=v}}return b};
+    const codeC=pick(v=>!blank(v)&&known.has(keyOf(v)),0.8,[]);
+    if(codeC<0){s.kind='unknown';s.notes.push(G4.t('قائمة حالة بدون عناوين: لم يُعرف عمود كود العميل (أقل من 80% من الأكواد معروفة)'));return}
+    const repC=pick(v=>/^\d{3,5}$/.test(String(v==null?'':v).trim()),0.8,[codeC]);
+    const arC=pick(v=>/[؀-ۿ]/.test(String(v==null?'':v)),0.6,[codeC,repC]);
+    const enC=pick(v=>/[A-Za-z]/.test(String(v==null?'':v))&&!/[؀-ۿ]/.test(String(v)),0.6,[codeC,repC,arC]);
+    s.inferred={customerCode:colName(codeC),repCode:repC>=0?colName(repC):'',customerName:arC>=0?colName(arC):'',customerNameEn:enC>=0?colName(enC):''};
+    s.notes.push(`${G4.t('بدون سطر عناوين – الأعمدة عُرفت من محتواها')}: ${Object.entries(s.inferred).filter(([k,v])=>v).map(([k,v])=>k+'='+v).join(' · ')}`);
+    rows.forEach(x=>{const r=x.r;if(blank(r[codeC]))return;s.records.push({sheet:s.name,row:x.i+1,code:String(r[codeC]).trim(),key:keyOf(r[codeC]),
+      vals:{customerCode:r[codeC],...(repC>=0?{repCode:r[repC]}:{}),...(arC>=0?{customerName:r[arC]}:{}),...(enC>=0?{customerNameEn:r[enC]}:{})},extras:{}})})});
+  // full list = a list with several reps ("Sheet1" first, else the largest); a list with ONE rep = that rep's sheet
+  const repsOf=s=>[...new Set(s.records.map(r=>repv(r.vals)).filter(Boolean))];
+  const lists=sheets.filter(s=>s.kind==='list');
+  lists.forEach(s=>{const rs=repsOf(s);s.reps=rs;if(rs.length===1&&lists.length>1){s.kind='rep';s.repCode=rs[0];if(s.name.trim()!==rs[0])s.notes.push(`${G4.t('اسم الورقة لا يطابق كود المندوب فيها')}: ${rs[0]}`)}});
+  const multi=lists.filter(s=>s.kind==='list');
+  const master=multi.find(s=>/^sheet\s*1$/i.test(s.name.trim()))||multi.slice().sort((a,b)=>b.records.length-a.records.length)[0]||null;
+  multi.forEach(s=>{if(s===master)s.kind='master';else{s.kind='rep';s.notes.push(G4.t('ورقة فيها أكثر من مندوب – تُقارن كمصدر إضافي'))}});
+  if(!master&&lists.length===1)lists[0].kind='master';
+  const usable=sheets.filter(s=>['master','rep','status'].includes(s.kind));
+  return {sheets,master:sheets.find(s=>s.kind==='master')||null,multi:usable.length>1,usable:usable.length};
+};
+// every customer (by normalised code) with all its records, the conflicts between them and the merged row for validate()
+SRC.compare=(an,resolutions)=>{resolutions=resolutions||{};
+  const groups=new Map(),order=[];const g=k=>{if(!groups.has(k)){groups.set(k,{key:k,recs:[],status:[]});order.push(k)}return groups.get(k)};
+  const rank={master:0,rep:1,status:2};
+  an.sheets.filter(s=>rank[s.kind]!=null).sort((a,b)=>rank[a.kind]-rank[b.kind]||a.index-b.index).forEach(s=>s.records.forEach(r=>{const x=g(r.key);(s.kind==='status'?x.status:x.recs).push({...r,kind:s.kind,sheetRep:s.repCode})}));
+  const conflicts=[],rows=[];const stored=k=>(db.customers||[]).find(c=>keyOf(c.code)===k)||null;
+  order.forEach(k=>{const grp=groups.get(k);const c=stored(k);const recs=grp.recs.length?grp.recs:grp.status;const first=recs[0];
+    const srcId=r=>`${r.sheet}!${r.row}`,where=[...grp.recs,...grp.status].map(r=>`${String(r.sheet).trim()}:${r.row}`).join(' · ');
+    const val=(r,f)=>{if(f==='days'){if(!DAYS.some(d=>r.vals[d]!==undefined))return undefined;const o={};DAYS.forEach(d=>{const x=V.cell(r.vals[d]);o[d]=x==='invalid'?'invalid':x});return o}
+      if(f==='repCode'){const v=repv(r.vals);return v||(r.kind==='rep'&&r.sheetRep?r.sheetRep:undefined)}
+      const v=r.vals[f];return blank(v)?undefined:vtext(v)};
+    const sig=(f,v)=>f==='days'?DAYS.map(d=>v[d]==null?'-':String(v[d])).join(''):String(v);
+    const show=(f,v)=>v===undefined?'—':f==='days'?(DAYS.some(d=>v[d]==='invalid')?G4.t('قيمة غير صالحة')+' · ':'')+V.label(v):String(v);
+    const cur=f=>{if(!c)return undefined;if(f==='days'){const e=V.effective(c);return e?e.days:undefined}if(f==='region')return c.regionId||undefined;if(f==='customerName')return c.name||undefined;
+      if(f==='repCode')return c.repCode!=null&&c.repCode!==''?String(c.repCode):undefined;if(f==='frequency'||f==='startWeek'){const e=V.effective(c);return e&&e[f]!=null?String(e[f]):undefined}
+      if(f==='lat'||f==='lng')return c.geo&&c.geo[f]!=null?String(c.geo[f]):undefined;if(f==='customerNameEn')return c.nameEn||undefined;return blank(c[f])?undefined:String(c[f])};
+    const out={customerCode:first.code},src={customerCode:srcId(first)},hold=[],holdF=[],skipped=[];
+    SRC.FIELDS.forEach(([f,label,critical])=>{
+      const opts=grp.recs.map(r=>({id:'src:'+srcId(r),sheet:r.sheet,row:r.row,kind:r.kind,v:val(r,f)})).filter(o=>o.v!==undefined);
+      if(!opts.length)return;
+      const distinct=[...new Set(opts.map(o=>sig(f,o.v)))];
+      let chosen=null;
+      if(distinct.length===1)chosen=opts[0];
+      else{const id=k+'|'+f;const d=resolutions[id];const cv=cur(f);
+        const cf={id,key:k,code:first.code,name:vtext((grp.recs.find(r=>!blank(r.vals.customerName))||first).vals.customerName),field:f,label,critical,
+          options:opts.map(o=>({id:o.id,sheet:o.sheet,row:o.row,kind:o.kind,text:show(f,o.v)})),current:cv===undefined?null:show(f,cv),exists:!!c,decision:d||null};
+        conflicts.push(cf);
+        if(d&&d.choice&&d.choice.startsWith('src:'))chosen=opts.find(o=>o.id===d.choice)||null;
+        else if(d&&d.choice==='manual'){const mv=String(d.value==null?'':d.value).trim();
+          if(f==='days'){const want=mv.split(/[,،\s]+/).filter(Boolean).map(x=>{x=x.toLowerCase();return DAYS.find(dd=>dd===x.slice(0,3)||G4.t(V.AR[dd])===x||V.AR[dd]===x||V.AR[dd].replace(/^ال/,'')===x)}).filter(Boolean);
+            const o={};DAYS.forEach(dd=>o[dd]=want.includes(dd)?1:0);chosen={id:'manual',v:o}}
+          else if(mv)chosen={id:'manual',v:mv}}
+        else if(d&&d.choice==='keep'&&c)chosen={id:'keep',keep:true};
+        if(!chosen){if(critical||(!c&&f==='customerName')){hold.push(label);holdF.push(f)}else skipped.push(label)}
+        else if(chosen.keep){skipped.push(label+' ('+G4.t('إبقاء المخزن')+')');chosen=null;return}
+        if(chosen)src[f]=chosen.id==='manual'?'manual:'+(d.by||''):chosen.id.replace(/^src:/,'')+(distinct.length>1?' ('+G4.t('قرار')+')':'')}
+      if(!chosen)return;
+      if(f==='days')DAYS.forEach(d=>{out[d]=chosen.v[d]==='invalid'?'?':chosen.v[d]==null?'':chosen.v[d]});
+      else out[f]=chosen.v;
+      if(distinct.length===1)src[f]=chosen.id.replace(/^src:/,'')});
+    if(src.days){src.visit=src.days;delete src.days}
+    // status lists and status-like columns are kept as SOURCE INDICATORS (they never change the customer's status);
+    // other extra columns are kept unclassified (not used in any calculation)
+    const ind=grp.status.map(r=>({kind:'sheet',label:String(r.sheet).trim(),sheet:r.sheet,row:r.row}));const unc=[];
+    grp.recs.forEach(r=>Object.entries(r.extras||{}).forEach(([h,v])=>{const it={header:String(h).trim(),value:vtext(v),sheet:r.sheet,row:r.row};
+      if(SRC.FLAG_COL.test(h))ind.push({kind:'column',label:it.header,value:it.value,sheet:r.sheet,row:r.row});else unc.push(it)}));
+    out._ind=ind;out._unc=unc;out._src=src;out._where=where;out._key=k;if(hold.length){out._hold=hold;out._holdF=holdF}if(skipped.length)out._skipped=skipped;
+    rows.push(out)});
+  const unresolved=conflicts.filter(c=>!c.decision||!c.decision.choice||c.decision.choice==='later');
+  return {rows,conflicts,unresolved,critical:unresolved.filter(c=>c.critical).length,customers:order.length,held:rows.filter(r=>r._hold).length};
+};
+// rows for validate() from a workbook analysis and the decisions taken so far
+SRC.rows=(an,resolutions)=>SRC.compare(an,resolutions).rows;
+
+// ---------------------------------------------------------------- GEN 4.5 (P2): import jobs – same file, master version, resume
+// the jobs (not rejected, not undone) that came from the same file (same SHA-256 of its bytes) and the same import type
+DC.sameFileJobs=(type,sha,jobs)=>!sha?[]:(jobs||DC.jobs()).filter(j=>j&&j.type===type&&j.fileSha256===sha&&!['rejected','rolled_back'].includes(j.status));
+// the customer master in force = the latest COMPLETED customer file that was not undone (version numbers are never reused)
+DC.masterPointer=jobs=>(jobs||DC.jobs()).filter(j=>j&&j.type==='customers'&&j.status==='completed'&&!j.undone&&j.masterVersion).sort((a,b)=>b.masterVersion-a.masterVersion)[0]||null;
+DC.nextMasterVersion=jobs=>1+Math.max(0,...(jobs||DC.jobs()).filter(j=>j&&j.type==='customers'&&j.masterVersion).map(j=>+j.masterVersion||0));
+// a job left «committing» / «distributing» (device closed, connection lost, #18) can be resumed once its lease has ended;
+// the engine's commit is idempotent (ids per record), so a resume never duplicates records
+DC.canResume=(j,now,running)=>!!j&&['committing','distributing'].includes(j.status)&&!(running&&running[j.id])&&(!j.lease||!(Date.parse(j.lease.until)>now));
 
 // Validate rows -> {rows:[{n,data,status:'new'|'update'|'unchanged'|'duplicate'|'error'|'unlinked',issues:[]}], totals}
 // GEN 4.3 (#1/D1.2): the rep of an imported row, by code or by name (names compared normalised); a name shared by
@@ -4089,19 +4323,50 @@ function validate(type,raw,opts){
     if(type==='customers'){
       if(!code)issues.push('كود العميل مفقود');
       const rp=repBy(g('repCode'))||repBy(g('repName'));
-      if(!c&&!String(g('customerName')).trim())issues.push('اسم العميل مطلوب للعميل الجديد');
-      if(!c&&!rp)issues.push('المندوب غير موجود');
-      if((g('repCode')||g('repName'))&&!rp&&c)issues.push('المندوب غير موجود (سيبقى المندوب الحالي)');
+      // GEN 4.5 (P1/D1): a rep outside the approved list → the row is refused (import exceptions), never imported or moved
+      // (a rep code read from the rep-NAME column – "SalesmanID" – counts too, also when that rep is not in the list of reps)
+      const nameAsCode=digits(g('repName')).trim();const fileRep=rp?String(rp.code):(digits(g('repCode')).trim()||(/^\d{3,6}$/.test(nameAsCode)?nameAsCode:''));
+      const unapproved=!!fileRep&&!G4.isApprovedRep(fileRep);
+      if(unapproved)issues.push(`⛔ ${G4.t('مندوب غير معتمد')}: ${fileRep} – ${G4.t('الصف لا يُستورد ولا يُنقل لمندوب آخر (استثناء للمراجعة)')}`);
+      // (a field still waiting for a decision between the sheets is not "missing": the row is held for that decision – see below)
+      const heldF=new Set(Array.isArray(r._holdF)?r._holdF:[]);
+      if(!c&&!String(g('customerName')).trim()&&!heldF.has('customerName'))issues.push('اسم العميل مطلوب للعميل الجديد');
+      if(!c&&!rp&&!unapproved&&!heldF.has('repCode'))issues.push('المندوب غير موجود');
+      if((g('repCode')||g('repName'))&&!rp&&c&&!unapproved)issues.push('المندوب غير موجود (سيبقى المندوب الحالي)');
       const region=String(g('region')).trim();if(region&&!G4.arr('regions').some(x=>x.id===region))issues.push('المنطقة غير موجودة');
       data={code,name:String(g('customerName')).trim(),repCode:rp?String(rp.code):'',region,phone:String(g('phone')).trim(),location:String(g('location')).trim(),status:String(g('status')).trim(),customerType:String(g('customerType')).trim(),lat:num(g('lat')),lng:num(g('lng'))};
-      if(c){const ch=['name','phone','location','status','customerType'].some(k=>data[k]&&String(c[k]||'')!==data[k])||(data.repCode&&data.repCode!==String(c.repCode))||(region&&region!==(c.regionId||'UNASSIGNED'));status=ch?'update':'unchanged'}
+      // GEN 4.5 (P1): visit days (an empty cell is not a zero), coordinates written in the location column (a candidate to
+      // verify, never a confirmed location), source indicators / unclassified columns / provenance of a multi-sheet workbook
+      const nameEn=String(g('customerNameEn')).trim();if(nameEn&&nameEn!==data.name)data.nameEn=nameEn;
+      const vp=V.fromRow(r);
+      if(vp){if(vp.invalid.length)issues.push(G4.t('قيمة غير صالحة في أيام الزيارة')+': '+vp.invalid.join(', '));
+        if(vp.empty.length<7||vp.frequency!=null||vp.startWeek!=null)data.visit={days:vp.days,frequency:vp.frequency,startWeek:vp.startWeek};
+        if(vp.empty.length&&vp.empty.length<7)notes.push(`ℹ ${G4.t('خانات أيام فاضية – لا تمسح يومًا معروفًا')}: ${vp.empty.map(d=>G4.t(V.AR[d])).join('، ')}`)}
+      const geo=DC.coordText(data.location);if(geo){data._geo={...geo,src:(r._src&&r._src.location)||'location'};data.location='';notes.push(`ℹ ${G4.t('إحداثيات في عمود الموقع – تُحفظ بانتظار التحقق ولا تُعرض كموقع مؤكد')}: ${geo.lat}, ${geo.lng}`)}
+      if(Number.isFinite(data.lat)!==Number.isFinite(data.lng)||(Number.isFinite(data.lat)&&!(data.lat>=-90&&data.lat<=90&&data.lng>=-180&&data.lng<=180))){notes.push(`ℹ ${G4.t('إحداثيات غير صالحة – لم تُستخدم')}`);data.lat=NaN;data.lng=NaN}
+      if(r._ind){data._ind=r._ind;if(r._ind.length)notes.push(`ℹ ${G4.t('مؤشر من الملف (لا يغيّر حالة العميل)')}: ${r._ind.map(x=>x.label+(x.value?' = '+x.value:'')+' ['+String(x.sheet).trim()+':'+x.row+']').join('، ')}`)}
+      if(r._unc){data._unc=r._unc;if(r._unc.length)notes.push(`ℹ ${G4.t('عمود غير مصنف (يُحفظ ولا يُستخدم في أي حساب)')}: ${r._unc.map(x=>x.header+' = '+x.value).join('، ')}`)}
+      if(r._src)data._src=r._src;if(r._where)notes.push(`ℹ ${G4.t('المصدر')}: ${r._where}`);
+      if(r._skipped)notes.push(`ℹ ${G4.t('حقول مختلفة بين الأوراق لم تُحدَّث')}: ${r._skipped.join('، ')}`);
+      const nextVisit=c&&data.visit?V.mergeImport(c.visitPlan,data.visit):null;
+      const sigInd=l=>JSON.stringify((l||[]).map(x=>[x.kind,x.label,x.value||''])),sigUnc=l=>JSON.stringify((l||[]).map(x=>[x.header,x.value]));
+      if(c){const ch=['name','nameEn','phone','location','status','customerType'].some(k=>data[k]&&String(c[k]||'')!==data[k])||(data.repCode&&data.repCode!==String(c.repCode))||(region&&region!==(c.regionId||'UNASSIGNED'))
+        ||(nextVisit&&(!c.visitPlan||V.sig(c.visitPlan.days)!==V.sig(nextVisit.days)||c.visitPlan.frequency!==nextVisit.frequency||c.visitPlan.startWeek!==nextVisit.startWeek))
+        ||(data._ind&&sigInd(data._ind)!==sigInd(c.sourceIndicators))||(data._unc&&sigUnc(data._unc)!==sigUnc(c.unclassifiedFields))
+        ||(data._geo&&!(c.geoCandidate&&c.geoCandidate.lat===data._geo.lat&&c.geoCandidate.lng===data._geo.lng)&&!(c.geo&&c.geo.lat===data._geo.lat&&c.geo.lng===data._geo.lng));status=ch?'update':'unchanged'}
+      if(c&&nextVisit&&c.visitPlanManual&&c.visitPlanManual.days&&V.sig(c.visitPlanManual.days)!==V.sig(nextVisit.days)){data._manualConflict={manual:V.label(c.visitPlanManual.days),file:V.label(nextVisit.days)};
+        notes.push(`ℹ ${G4.t('أيام زيارة يدوية مختلفة عن الملف – تبقى اليدوية (أولوية التعديل اليدوي)')}: ${data._manualConflict.manual} ≠ ${data._manualConflict.file}`);
+        if(status==='unchanged'&&opts&&opts.visitOverride&&opts.visitOverride[code])status='update'}
       if(code&&/\s/.test(code))issues.push('كود العميل يحتوي مسافات');
       // E2E-XL fix (#12): the same code written differently (letter case, spaces, Arabic digits …) is the same customer
       const sk=G4.codes&&code?(G4.codes.key(code)||code):code;
       if(seen.has(sk)){status='duplicate';issues.push('كود مكرر في الملف')}seen.add(sk);
       if(issues.some(x=>!x.includes('سيبقى')&&x!=='كود مكرر في الملف'))status='error';
       // E2E-XL fix (#13): a customer file that gives an existing customer another rep moves him (a transfer from today) – said, to acknowledge
-      if(status==='update'&&c&&data.repCode&&data.repCode!==String(c.repCode))issues.push('⚠ '+G4.t('تغيير مندوب العميل')+': '+String(c.repCode||'—')+' → '+data.repCode+' ('+G4.t('يُسجَّل كنقل للعميل من اليوم')+')');
+      // GEN 4.5 (P1/D2): the customer's region stays – only a region written in the file changes it
+      if(status==='update'&&c&&data.repCode&&data.repCode!==String(c.repCode))issues.push('⚠ '+G4.t('تغيير مندوب العميل')+': '+String(c.repCode||'—')+' → '+data.repCode+' ('+G4.t('يُسجَّل كنقل للعميل من اليوم')+' · '+G4.t('المنطقة')+': '+(region||c.regionId||'UNASSIGNED')+' '+(region&&region!==(c.regionId||'UNASSIGNED')?G4.t('من الملف'):G4.t('لا تتغير'))+')');
+      // GEN 4.5 (P1/D6): a difference between the sheets of the workbook that still waits for a decision holds this customer
+      if(r._hold&&status!=='error'&&status!=='duplicate'){status='review';issues.push(`⏸ ${G4.t('اختلاف بين أوراق الملف بانتظار قرار')}: ${r._hold.join('، ')}`)}
       // possible duplicate customers (same name or phone under another code): warning, needs explicit confirmation
       if(status!=='error'&&status!=='duplicate'&&G4.master){
         const nn=G4.master.normName(data.name||c?.name),np=G4.master.normPhone(data.phone);
@@ -4112,6 +4377,7 @@ function validate(type,raw,opts){
       }
     }else if(type==='reps'){
       const rc=String(g('code')).trim();if(!/^[A-Za-z0-9-]{1,20}$/.test(rc))issues.push('كود المندوب غير صالح');if(!String(g('name')).trim())issues.push('الاسم مطلوب');
+      if(rc&&!G4.rep(rc)&&G4.isApprovedRep&&!G4.isApprovedRep(rc))issues.push(`⛔ ${G4.t('مندوب غير معتمد')}: ${rc} – ${G4.t('إضافة مندوب خارج القائمة المعتمدة تحتاج قرار عمل معتمد.')}`);   // GEN 4.5 (P1/D1)
       const region=String(g('region')).trim();if(region&&!G4.arr('regions').some(x=>x.id===region))issues.push('المنطقة غير موجودة');
       data={code:rc,name:String(g('name')).trim(),phone:String(g('phone')).trim(),region};const ex=G4.rep(rc);
       status=ex?((ex.name!==data.name||(data.phone&&ex.phone!==data.phone)||(region&&!(ex.regionIds||[]).includes(region)))?'update':'unchanged'):'new';
@@ -4165,7 +4431,7 @@ function validate(type,raw,opts){
       if(!Number.isFinite(amount)&&Number.isFinite(orig)&&Number.isFinite(paid))amount=G4.round2(orig-paid);
       const date=DC.parseDate(g('date')),dueRaw=String(g('dueDate')).trim(),due=dueRaw?DC.parseDate(g('dueDate')):'',invoice=digits(g('invoice')).trim();
       if(date&&ambiguous(g('date')))lateWarn.push('⚠ '+G4.t('الملف فيه تواريخ بصيغة شهر/يوم – هذا التاريخ قُرئ يوم/شهر')+': '+g('date')+' → '+date);   // GEN 4.3 (phase 5/D28.2)
-      if(g('_unreadable'))issues.push(g('_unreadable')==='low-confidence'?'قراءة غير مؤكدة من الصورة – راجع السطر':'سطر غير مقروء من الملف');
+      if(g('_unreadable'))issues.push(g('_unreadable')==='low-confidence'?'قراءة غير مؤكدة من الصورة – راجع السطر':g('_unreadable')==='format'?'مبلغ بصيغة غير مفهومة في الملف (ليس رقمًا واضحًا) – راجع السطر':'سطر غير مقروء من الملف');   // GEN 4.5 (P3)
       if(!code)issues.push('كود العميل مفقود');else if(!c)issues.push('العميل غير موجود في قاعدة العملاء');
       if(!Number.isFinite(amount))issues.push('مبلغ غير صالح');if(!date)issues.push('تاريخ الفاتورة غير صالح');
       if(dueRaw&&!due)issues.push('تاريخ الاستحقاق غير صالح');
@@ -4175,6 +4441,7 @@ function validate(type,raw,opts){
       if(invoice){const o=invSeen.get(invoice);if(o&&o!==code)issues.push('⚠ رقم الفاتورة مستخدم لعميل آخر: '+o);else invSeen.set(invoice,code)}
       const fileRep=String(g('repCode')).trim(),rep=c?String(c.repCode||''):'';
       if(c&&fileRep&&fileRep!==rep)issues.push(`⚠ مندوب الكشف (${fileRep}) يختلف عن مندوب العميل (${rep}) – يُعتمد مندوب العميل`);
+      if(c&&rep&&G4.isApprovedRep&&!G4.isApprovedRep(rep))issues.push(`⚠ ${G4.t('مندوب العميل في القاعدة غير معتمد')} (${rep}) – ${G4.t('المديونية تُسجل للعميل والقرار للإدارة')}`);   // GEN 4.5 (P3)
       data={customerCode:code,customerName:String(g('customerName')).trim()||c?.name||'',invoice:inv,date,dueDate:due,amount,originalAmount:orig,paid,repCode:rep,src:String(g('_src')||'')};
       if(issues.some(x=>!x.startsWith('⚠')&&x!=='فاتورة مكررة في الملف'))status='error';
       else if(status!=='duplicate'&&Array.isArray(opts.replaceReps)&&!opts.replaceReps.includes(rep)){status='excluded';issues.push('خارج نطاق الاستبدال (المندوب '+rep+')')}
@@ -4282,12 +4549,14 @@ function validate(type,raw,opts){
     out.forEach(r=>{if(r.status!=='error'&&bad.has(gk(r))){r.status='error';r.issues.push('صف آخر من نفس الإيصال مرفوض')}})}
   const ok=out.filter(r=>['new','update','unlinked'].includes(r.status));
   const counts={};out.forEach(r=>counts[r.status]=(counts[r.status]||0)+1);
+  // GEN 4.5 (P1/D4): customers whose manual visit days differ from the file (the manual days stay unless overridden explicitly)
+  const visitManual=type==='customers'?out.filter(r=>r.data&&r.data._manualConflict&&['update','unchanged'].includes(r.status)).map(r=>({n:r.n,code:r.data.code,...r.data._manualConflict})):[];
   // a receipt split over several invoices (one row per invoice) counts once
   const once=new Map();const total=ok.reduce((s,r)=>{const d=r.data;if(type==='collections'&&d.allocated&&d.document){const k=d.customerCode+'|'+d.document;
     const prev=once.get(k);const v=Math.max(Number(d.amount)||0,(prev?prev.sum:0)+d.allocated);once.set(k,{sum:(prev?prev.sum:0)+d.allocated,v});return s+v-(prev?prev.v:0)}
     return s+(Number(d.amount)||0)},0);
   const warnings=ok.filter(r=>r.issues.some(x=>String(x).startsWith('⚠'))).length;
-  return {rows:out,counts,total:G4.round2(total),acceptable:ok.length,warnings,pre,manual};
+  return {rows:out,counts,total:G4.round2(total),acceptable:ok.length,warnings,pre,manual,visitManual};
 }
 DC.validate=validate;
 
@@ -4307,19 +4576,38 @@ DC.readFile=f=>readFile(f);DC.readBook=f=>readBook(f);DC.mapColumns=(h,f,t)=>map
 DC.jobs=()=>G4.arr('imports');
 DC.job=id=>DC.jobs().find(j=>j.id===id);
 DC.rowsOf=id=>G4.arr('importChunks').filter(c=>c.jobId===id).sort((a,b)=>a.n-b.n).flatMap(c=>c.rows);
+// GEN 4.5 (P2): fingerprint of a file (cached per File object)
+const FP=new WeakMap();
+async function fingerprint(f){let fp=FP.get(f);if(fp)return fp;const u8=new Uint8Array(await f.arrayBuffer());const h=await crypto.subtle.digest('SHA-256',u8);
+  fp={sha256:[...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,'0')).join(''),size:f.size,lastModified:f.lastModified?new Date(f.lastModified).toISOString():'',name:f.name,sheets:[]};FP.set(f,fp);return fp}
+DC.fingerprintOf=f=>FP.get(f)||null;
+// the copy goes to the archive in the background; the outcome is an audit record (whoever imports may create it – the job
+// itself is not updated after it was submitted, so the rule «jobs move forward only by an approver» stays as it is)
+async function archiveCopy(jobId,type,file,fp){const A=G4.archive;if(!A||!A.putFile)return;let detail;
+  try{const r=await A.putFile(new Uint8Array(await file.arrayBuffer()),{fileName:file.name,mime:file.type||''});detail={status:'saved',reused:!!r.reused,parts:r.parts,fileSha256:r.fileSha256,size:r.size,mime:file.type||''}}
+  catch(e){const m=String(e&&e.message||e);detail={status:/permission|insufficient/i.test(m)?'refused':'failed',error:m.slice(0,200),fileSha256:fp.sha256}}
+  G4.audit('import-file-archive',type,jobId,{file:file.name,...detail});G4.save('import-file-archive');try{if(tab==='jobs')renderDC()}catch(e){}}
+DC.fileArchiveOf=jobId=>(G4.arr('auditLog').filter(a=>a&&a.action==='import-file-archive'&&a.entityId===jobId).pop()||{}).detail||null;
 function createJob(type,file,res,opts){
-  const id=G4.id('JOB');
+  const id=G4.id('JOB');const fp=FP.get(file)||null;
   const rows=res.rows.filter(r=>['new','update','unlinked'].includes(r.status)).map(r=>({...r.data,_status:r.status,_n:r.n}));
   for(let i=0;i<rows.length;i+=400)G4.arr('importChunks').push({id:id+'#'+(i/400),jobId:id,n:i/400,rows:rows.slice(i,i+400),createdBy:G4.email(),sectorId:'RYD'});
   const job={id,type,fileName:file.name,fileSize:file.size,status:'pending_approval',createdBy:G4.email(),createdAt:G4.now(),sectorId:'RYD',
+    ...(fp?{fileSha256:fp.sha256,fileModified:fp.lastModified,sheetNames:fp.sheets.slice(0,50)}:{}),
     counts:res.counts,total:res.total,acceptable:rows.length,errors:res.rows.filter(r=>r.issues.length).slice(0,300).map(r=>({n:r.n,status:r.status,issues:r.issues})),
     opts,distribution:{},log:[{at:G4.now(),by:G4.email(),what:'staged'}]};
   DC.jobs().unshift(job);
-  if(G4.recordExceptions&&!(opts&&opts.relink))G4.recordExceptions(job,res.rows.filter(r=>r.issues.length&&['error','duplicate','unlinked','suggested'].includes(r.status)));
+  if(G4.recordExceptions&&!(opts&&opts.relink))G4.recordExceptions(job,res.rows.filter(r=>r.issues.length&&['error','duplicate','unlinked','suggested','review'].includes(r.status)));
   // GEN 4.3 (#4/D4.1): the exceptions of the rows in a re-link job wait for it (closed automatically when it completes)
   if(opts&&opts.relink&&Array.isArray(opts.exIds))rows.forEach(r=>{const x=G4.arr('importExceptions').find(e=>e.id===opts.exIds[r._n-2]);if(x){x.relinkJobId=id;x.relinkAt=G4.now();x.relinkBy=G4.email()}});
   G4.audit('import-staged',type,id,{file:file.name,rows:rows.length,total:res.total});
+  // GEN 4.5 (P1/D4/D6): decisions on the differences between sheets and visit-day overrides are part of the import history
+  const nDec=opts&&opts.resolutions?Object.keys(opts.resolutions).length:0,nOv=opts&&opts.visitOverride?Object.keys(opts.visitOverride).length:0;
+  if(nDec){G4.audit('import-source-decisions',type,id,{file:file.name,decisions:opts.resolutions});job.log.push({at:G4.now(),by:G4.email(),what:'source decisions: '+nDec})}
+  if(nOv){G4.audit('import-visit-override-chosen',type,id,{file:file.name,customers:Object.keys(opts.visitOverride)});job.log.push({at:G4.now(),by:G4.email(),what:'visit-day override chosen: '+nOv})}
+  if(res.counts&&res.counts.review)job.log.push({at:G4.now(),by:G4.email(),what:'held (source differences): '+res.counts.review});
   G4.request('import',{jobId:id},null,{sectorId:'RYD'},`${G4.t('استيراد')} ${G4.t(TYPES[type].label)} — ${file.name}: ${rows.length} ${G4.t('سجل')}${res.total?' · '+G4.fmt(res.total):''}`);
+  if(fp&&!/\.pdf$/i.test(file.name))setTimeout(()=>archiveCopy(id,type,file,fp),0);   // GEN 4.5 (P2)
   return job;
 }
 
@@ -4363,6 +4651,8 @@ function importTab(el){
     const f=G4.$('g4DcFile').files[0];if(!f)return alert(G4.t('اختر ملفًا.'));
     const type=ty.value,T=TYPES[type];
     try{
+      // GEN 4.5 (P2): fingerprint (SHA-256 of the bytes) of an Excel / CSV file – kept with the job, "same file again" is said
+      const fp=/\.pdf$/i.test(f.name)?null:await fingerprint(f).catch(()=>null);
       if(/\.pdf$/i.test(f.name)){
         if(type!=='outstanding')throw new Error(G4.t('ملفات PDF مدعومة لكشف المديونيات (Outstanding) فقط.'));
         const pv=G4.$('g4DcPreview');pv.innerHTML=`<div class="notice" id="g4PdfProg">${G4.t('جارٍ قراءة الملف…')}</div>`;
@@ -4375,7 +4665,13 @@ function importTab(el){
         });
         return;
       }
-      const book=await readBook(f);const pk=DC.pickTable(book,type);   // GEN 4.3 (#9): sheet + header row found, CSV decoded
+      const book=await readBook(f);if(fp)fp.sheets=book.map(x=>String(x&&x.name!=null?x.name:''));
+      // GEN 4.5 (P1/D6): a customer workbook with several usable sheets (full list, rep sheets, status lists) is compared sheet by sheet
+      if(type==='customers'&&book.length>1){const an=SRC.analyze(book);
+        if(an.multi){const ms=an.master||an.sheets.find(s=>s.cm);
+          const opts={cutoff:G4.today(),statementDate:G4.today(),resolutions:{},visitOverride:{},sourceSheets:an.sheets.map(s=>({name:s.name,kind:s.kind,rows:s.records.length,repCode:s.repCode||'',headerRow:s.headerRow}))};
+          const raw=SRC.rows(an,opts.resolutions);staged={type,file:f,res:validate(type,raw,opts),opts,cm:(ms&&ms.cm)||{map:{},how:{},head:[]},raw,sources:an};preview(G4.$('g4DcPreview'));return}}
+      const pk=DC.pickTable(book,type);   // GEN 4.3 (#9): sheet + header row found, CSV decoded
       if(!pk.ok){if(!pk.any)throw new Error(G4.t('الملف لا يحتوي على صفوف بيانات.'));
         const miss=T.required.filter(r=>pk.cm.map[r]==null&&!(type==='sales'&&r==='date'));throw new Error(G4.t('أعمدة مطلوبة غير موجودة')+': '+miss.join(', '))}
       const cm=pk.cm;const raw=DC.tableRows(pk.rows,cm);if(!raw.length)throw new Error(G4.t('الملف لا يحتوي على صفوف بيانات.'));
@@ -4387,7 +4683,7 @@ function importTab(el){
     }catch(err){G4.$('g4DcPreview').innerHTML=`<div class="notice" style="border-color:var(--red)">${G4.t('تم رفض الملف ولم يتغير شيء')}: ${esc(err.message||err)}</div>`;G4.arr('errorLog').push({id:G4.id('ERR'),at:G4.now(),where:'import-parse',msg:String(err.message||err).slice(0,300),by:G4.email()});localStorage.setItem(KEY,JSON.stringify(db))}
   };
 }
-const ST={new:'جديد',update:'تحديث',unchanged:'بدون تغيير',duplicate:'مكرر',error:'مرفوض',unlinked:'غير مرتبط',excluded:'خارج النطاق',suggested:'يحتاج تأكيد العميل',merged:'سطر مجمّع'};
+const ST={new:'جديد',update:'تحديث',unchanged:'بدون تغيير',duplicate:'مكرر',error:'مرفوض',unlinked:'غير مرتبط',excluded:'خارج النطاق',suggested:'يحتاج تأكيد العميل',merged:'سطر مجمّع',review:'بانتظار قرار المصدر'};
 // Outstanding: by default only the representatives present in the file are replaced (others untouched)
 function stageOutstanding(type,f,raw,opts,cm,extra){
   const first=validate(type,raw,{...opts,replaceReps:null});
@@ -4439,12 +4735,16 @@ function preview(el){
   el.innerHTML=`<h3>${G4.t('معاينة')}: ${esc(file.name)}</h3>
    <div class="g4-grid">${Object.entries(ST).map(([k,l])=>`<div class="g4-kpi ${k==='error'&&c[k]?'bad':k==='duplicate'&&c[k]?'warn':''}"><div class="mut">${G4.t(l)}</div><div class="val">${c[k]||0}</div></div>`).join('')}<div class="g4-kpi"><div class="mut">${G4.t('إجمالي المقبول')}</div><div class="val">${G4.fmt(res.total)}</div></div></div>
    <p class="g4-muted">${G4.t('الأعمدة المستخدمة')}: ${Object.entries(cm.map).map(([f,i])=>esc(f)+' ← '+esc(cm.head[i])+(cm.how[f]?' ⚠':'')).join(' · ')}</p>
-   ${mapEditor()}
+   ${staged.sources?sourcesPanel():mapEditor()}
    ${type==='outstanding'?`<div class="notice">${G4.t('يستبدل هذا الكشف مديونيات المناديب ضمن النطاق فقط (لا يُجمع معها). يُحفظ ملخص الكشف السابق ويمكن التراجع.')} ${G4.t('تاريخ الكشف')}: ${esc(staged.opts.statementDate)}${staged.opts.pdf?` · PDF: ${staged.opts.pdf.pages} ${G4.t('صفحة')}${staged.opts.pdf.ocrPages?` (${staged.opts.pdf.ocrPages} OCR)`:''}${staged.opts.pdf.profile?' · '+G4.t('ملف الربط')+': '+esc(staged.opts.pdf.profile):''}`:''}</div>${outstandingPanel()}`:''}
    ${(res.pre&&res.pre.n)?`<div class="notice" id="g4DcPre">ℹ ${res.pre.n} ${G4.t('صفوف قبل تاريخ البداية الرسمي')} (${G4.fmt(res.pre.total)}) – ${G4.t('تُحفظ ولا تدخل في المؤشرات')}</div>`:''}${(res.manual&&res.manual.n)?`<div class="notice" id="g4DcManual" style="border-color:#e6b84d">⚠ ${G4.t('إجماليات يومية يدوية ستُستبدل بفواتير الملف')}: ${res.manual.n} (${G4.fmt(res.manual.total)}) – ${res.manual.list.slice(0,10).map(x=>esc(x.code)+' · '+esc(x.date)+': '+G4.fmt(x.manual)+' → '+G4.fmt(x.file)).join('، ')}</div>`:''}
    <div class="tablewrap" style="max-height:360px"><table><thead><tr><th>${G4.t('صف')}</th><th>${G4.t('الحالة')}</th><th>${G4.t('البيانات')}</th><th>${G4.t('ملاحظات')}</th></tr></thead><tbody>${
-     res.rows.slice().sort((a,b)=>(b.issues.length-a.issues.length)).slice(0,300).map(r=>`<tr><td>${r.n}</td><td><span class="g4-st ${r.status==='error'?'failed':r.status==='duplicate'?'warn':r.status==='unlinked'||r.status==='suggested'?'requires_review':'ok'}">${G4.t(ST[r.status])}</span></td><td>${esc(Object.entries(r.data).filter(([k,v])=>v!==''&&v!=null&&k!=='key'&&k[0]!=='_'&&!(typeof v==='number'&&isNaN(v))).map(([k,v])=>k+': '+v).join(' · ').slice(0,160))}</td><td>${esc(r.issues.map(G4.t).join('؛ '))}</td></tr>`).join('')}</tbody></table></div>
-   ${suggestPanel()}${corrections()}
+     res.rows.slice().sort((a,b)=>(b.issues.length-a.issues.length)).slice(0,300).map(r=>`<tr><td>${r.n}</td><td><span class="g4-st ${r.status==='error'?'failed':r.status==='duplicate'?'warn':r.status==='unlinked'||r.status==='suggested'||r.status==='review'?'requires_review':'ok'}">${G4.t(ST[r.status])}</span></td><td>${esc(Object.entries(r.data).filter(([k,v])=>v!==''&&v!=null&&k!=='key'&&k[0]!=='_'&&!(typeof v==='number'&&isNaN(v))&&(typeof v!=='object'||k==='visit')).map(([k,v])=>k==='visit'?G4.t('أيام الزيارة')+': '+V.label(v.days):k+': '+v).join(' · ').slice(0,200))}</td><td>${esc(r.issues.map(G4.t).join('؛ '))}</td></tr>`).join('')}</tbody></table></div>
+   ${suggestPanel()}${visitPanel()}${absentPanel()}${corrections()}
+   ${(fp=>{if(!fp)return '';const same=DC.sameFileJobs(type,fp.sha256);const mp=type==='customers'?DC.masterPointer():null;
+     return `<p class="g4-muted" id="g4DcFp">${G4.t('بصمة الملف')} SHA-256: <code>${esc(fp.sha256.slice(0,16))}…</code> · ${esc(fp.size)} B${fp.sheets.length?' · '+G4.t('الأوراق')+': '+esc(fp.sheets.join('، ')):''}${type==='customers'?' · '+G4.t('قاعدة العملاء الحالية')+': '+(mp?G4.t('إصدار')+' '+esc(mp.masterVersion)+' ('+esc(mp.fileName)+' · '+esc(String(mp.createdAt).slice(0,10))+')':G4.t('لا يوجد إصدار معتمد بعد')):''}</p>`
+      +(same.length?`<label class="notice" style="display:block;border-color:#e6b84d" id="g4DcSame"><input type="checkbox" id="g4DcSameOk"> ${G4.t('نفس الملف (نفس البصمة) استُورد أو أُرسل من قبل')}: ${same.map(j=>esc(j.id)+' ('+esc(G4.t(JST[j.status]||j.status))+' · '+esc(String(j.createdAt).slice(0,10))+')').join('، ')} – ${G4.t('أؤكد أن إعادة استيراده مقصودة')}</label>`:'')})(FP.get(staged.file))}
+   ${(c.review||0)?`<label class="notice" style="display:block;border-color:#e6b84d"><input type="checkbox" id="g4DcHoldOk"> ${G4.t('أؤكد أن العملاء بانتظار قرار المصدر')} (${c.review}) ${G4.t('لن يُستوردوا الآن وسيبقون في قائمة الاستثناءات حتى يُتخذ القرار.')}</label>`:''}
    ${res.warnings?`<label class="notice" style="display:block;border-color:#e6b84d"><input type="checkbox" id="g4DcWarnOk"> ${G4.t('راجعت التحذيرات')} (${res.warnings}) ${type==='outstanding'?G4.t('وأؤكد صحة هذه الفواتير.'):(type==='customers'?G4.t('وأؤكد أنها ليست عملاء مكررين.'):G4.t('وأؤكد أنها ليست عمليات مكررة.'))}</label>`:''}
    ${type==='outstanding'&&((c.error||0)+(c.duplicate||0)+(c.suggested||0))?`<label class="notice" style="display:block;border-color:var(--red)"><input type="checkbox" id="g4DcExOk"> ${G4.t('أؤكد أن الصفوف المرفوضة والمكررة')} (${(c.error||0)+(c.duplicate||0)+(c.suggested||0)}) ${G4.t('لن تُستورد وستبقى في قائمة الاستثناءات حتى تُصحح.')}</label>`:''}
    <div class="g4-actions">${res.acceptable?`<button class="btn" id="g4DcSubmit">${G4.t('إرسال للاعتماد')} (${res.acceptable})</button>`:`<span class="notice">${G4.t('لا توجد صفوف صالحة. لم يتغير شيء.')}</span>`}<button class="btn alt" id="g4DcCancel">${G4.t('إلغاء')}</button><button class="btn alt" id="g4DcErr">${G4.t('تنزيل تقرير الأخطاء')}</button></div>`;
@@ -4452,6 +4752,8 @@ function preview(el){
     if((G4.DEPENDENT_TYPES||[]).includes(type)&&!G4.requireMaster(G4.t(T.label)))return;
     if(res.warnings&&!(G4.$('g4DcWarnOk')&&G4.$('g4DcWarnOk').checked))return alert(G4.t('أكّد مراجعة التحذيرات أولًا.'));
     if(G4.$('g4DcExOk')&&!G4.$('g4DcExOk').checked)return alert(G4.t('توجد استثناءات: أكّد أنها لن تُستورد أولًا، أو صححها.'));
+    if(G4.$('g4DcHoldOk')&&!G4.$('g4DcHoldOk').checked)return alert(G4.t('أكّد أولًا أن العملاء بانتظار قرار المصدر لن يُستوردوا الآن.'));
+    if(G4.$('g4DcSameOk')&&!G4.$('g4DcSameOk').checked)return alert(G4.t('أكّد أولًا أن إعادة استيراد نفس الملف مقصودة.'));   // GEN 4.5 (P2)
     if(type==='outstanding'&&staged.opts.scopeMode==='pick'&&!(staged.opts.replaceReps||[]).length)return alert(G4.t('اختر مندوبًا واحدًا على الأقل.'));
     const j=createJob(type,file,res,staged.opts);staged=null;G4.dirty=false;G4.save('import-staged');tab='jobs';renderDC();G4.toast(G4.t('أُرسلت عملية الاستيراد للاعتماد')+' '+j.id,'ok')};
   el.querySelectorAll('input[name="g4Scope"]').forEach(r=>r.onchange=()=>{const o=staged.opts;o.scopeMode=r.value;o.replaceReps=r.value==='all'?null:r.value==='file'?o.fileReps.slice():(o.replaceReps||o.fileReps).slice();staged.res=validate(staged.type,staged.raw,o);preview(el)});
@@ -4462,6 +4764,7 @@ function preview(el){
     restage({...staged.cm,map,how})});
   const shSel=G4.$('g4DcSheet');if(shSel)shSel.onchange=()=>{const pk=DC.pickTable(staged.book,staged.type,shSel.value);if(!pk.ok)return;
     staged.table={sheet:pk.sheet,headerRow:pk.headerRow,sheets:staged.table.sheets,sheetRows:staged.table.sheetRows};staged.tableRows=pk.rows;restage(pk.cm)};
+  wireSources(el);
   const rv=G4.$('g4DcRevalidate');if(rv)rv.onclick=()=>{
     el.querySelectorAll('[data-fix]').forEach(inp=>{const [i,f]=inp.dataset.fix.split('|');if(staged.raw[+i])staged.raw[+i][f]=inp.value});
     if(staged.type==='outstanding')staged.raw.forEach(r=>{if(r&&r._unreadable)delete r._unreadable});   // corrected by a person
@@ -4488,13 +4791,88 @@ function effectLine(j){const r=j&&j.result;if(!r)return '';const parts=[];
 function jobsTab(el){
   const jobs=DC.jobs().slice(0,100);
   el.innerHTML=`<div class="tablewrap"><table><thead><tr><th>${G4.t('العملية')}</th><th>${G4.t('النوع')}</th><th>${G4.t('الملف')}</th><th>${G4.t('السجلات')}</th><th>${G4.t('الإجمالي')}</th><th>${G4.t('الحالة')}</th><th>${G4.t('التوزيع على الوحدات')}</th><th></th></tr></thead><tbody>${
-   jobs.map(j=>`<tr><td>${esc(j.id)}<div class="g4-muted">${esc(j.createdBy)} · ${esc(String(j.createdAt).slice(0,16).replace('T',' '))}</div></td><td>${esc(G4.t(TYPES[j.type]?.label||j.type))}</td><td>${esc(j.fileName)}</td><td>${j.acceptable}</td><td>${G4.fmt(j.total)}</td><td><span class="g4-st ${esc(j.status)}">${esc(G4.t(JST[j.status]||j.status))}</span>${effectLine(j)}${j.lastError?`<div class="g4-muted">${esc(j.lastError)}</div>`:''}</td><td>${Object.entries(j.distribution||{}).map(([m,d])=>`<span class="g4-st ${esc(d.status)}" title="${esc((d.error||'')+(d.attempts?' · '+d.attempts+'x':''))}">${esc(G4.t(G4.engine?.MODULE_LABEL[m]||m))}: ${esc(G4.t(MST[d.status]||d.status))}</span>`).join(' ')||'—'}</td><td>${
+   jobs.map(j=>`<tr><td>${esc(j.id)}<div class="g4-muted">${esc(j.createdBy)} · ${esc(String(j.createdAt).slice(0,16).replace('T',' '))}</div></td><td>${esc(G4.t(TYPES[j.type]?.label||j.type))}</td><td>${esc(j.fileName)}${j.fileSha256?`<div class="g4-muted" data-jfp="${esc(j.id)}">SHA-256 ${esc(j.fileSha256.slice(0,12))}…${(j.sheetNames||[]).length>1?' · '+(j.sheetNames||[]).length+' '+G4.t('الأوراق'):''}</div>`:''}${j.masterVersion?`<div class="g4-muted" data-jver="${esc(j.id)}">${G4.t('إصدار قاعدة العملاء')} ${esc(j.masterVersion)}${(DC.masterPointer()||{}).id===j.id?' ✓':''}</div>`:''}${(fa=>fa?`<div class="g4-muted" data-jarc="${esc(j.id)}">${G4.t('نسخة الملف في الأرشيف')}: ${fa.status==='saved'?G4.t('محفوظة'):fa.status==='refused'?G4.t('مرفوضة من قواعد الأمان (تحتاج موافقة نشر القواعد)'):G4.t('فشل الحفظ')}</div>`:'')(DC.fileArchiveOf(j.id))}${j.lease&&['committing','distributing'].includes(j.status)?`<div class="g4-muted">${G4.t('قيد التنفيذ على جهاز')} ${esc(j.lease.device)} ${G4.t('حتى')} ${esc(String(j.lease.until).slice(0,16).replace('T',' '))}</div>`:''}</td><td>${j.acceptable}</td><td>${G4.fmt(j.total)}</td><td><span class="g4-st ${esc(j.status)}">${esc(G4.t(JST[j.status]||j.status))}</span>${effectLine(j)}${j.lastError?`<div class="g4-muted">${esc(j.lastError)}</div>`:''}</td><td>${Object.entries(j.distribution||{}).map(([m,d])=>`<span class="g4-st ${esc(d.status)}" title="${esc((d.error||'')+(d.attempts?' · '+d.attempts+'x':''))}">${esc(G4.t(G4.engine?.MODULE_LABEL[m]||m))}: ${esc(G4.t(MST[d.status]||d.status))}</span>`).join(' ')||'—'}</td><td>${
+     (DC.canResume(j,Date.now(),G4.engine&&G4.engine.running)&&G4.can('datacenter','approve'))?`<button class="btn" data-resume="${esc(j.id)}" title="${esc(G4.t('العملية توقفت أثناء الحفظ أو التوزيع ويمكن استئنافها (الحفظ لا يكرر السجلات).'))}">${G4.t('استئناف العملية')}</button> `:''}${
+     (fa=>fa&&fa.status==='saved'&&G4.can('datacenter','import')?`<button class="btn alt" data-dlfile="${esc(j.id)}">${G4.t('تنزيل نسخة الملف')}</button> `:'')(DC.fileArchiveOf(j.id))}${
      (['failed','requires_review'].includes(j.status)&&G4.can('datacenter','approve'))?`<button class="btn" data-retry="${esc(j.id)}">${G4.t('إعادة المحاولة')}</button>`:''}${
      (j.status==='completed'&&j.undo&&G4.can('system','edit')&&!j.undone)?` <button class="btn del" data-undo="${esc(j.id)}">${G4.t('تراجع')}</button>`:''}${
      j.errors&&j.errors.length?` <button class="btn alt" data-err="${esc(j.id)}">${G4.t('الأخطاء')} (${j.errors.length})</button>`:''}</td></tr>`).join('')||`<tr><td colspan="8">${G4.t('لا توجد عمليات استيراد بعد.')}</td></tr>`}</tbody></table></div>`;
   el.querySelectorAll('[data-retry]').forEach(b=>b.onclick=()=>G4.engine.run(b.dataset.retry,{retry:true}));
+  el.querySelectorAll('[data-resume]').forEach(b=>b.onclick=()=>{if(!confirm(G4.t('استئناف هذه العملية الآن؟')))return;G4.audit('import-resume',DC.job(b.dataset.resume)?.type||'',b.dataset.resume,null);G4.engine.run(b.dataset.resume,{resume:true})});
+  el.querySelectorAll('[data-dlfile]').forEach(b=>b.onclick=async()=>{const j=DC.job(b.dataset.dlfile),fa=DC.fileArchiveOf(b.dataset.dlfile);try{await G4.archive.downloadFile(fa,j&&j.fileName)}catch(e){alert(String(e.message||e))}});
   el.querySelectorAll('[data-undo]').forEach(b=>b.onclick=()=>G4.engine.undo(b.dataset.undo));
   el.querySelectorAll('[data-err]').forEach(b=>b.onclick=()=>{const j=DC.job(b.dataset.err);G4.exp.download(`MARAMI_IMPORT_ERRORS_${j.id}.csv`,[['row','status','issues'],...j.errors.map(r=>[r.n,ST[r.status]||r.status,r.issues.join(' | ')])])});
+}
+// GEN 4.5 (P1/D6): sheets of the workbook, the differences between them and the decision on each one (a source sheet's value /
+// a manual value / keep the stored value / later). Nothing is resolved without a person; decisions are audited with the job.
+function sourcesPanel(){
+  const an=staged.sources;if(!an)return '';const cmp=staged.cmp=SRC.compare(an,staged.opts.resolutions);const R=staged.opts.resolutions;
+  const kind=s=>s.kind==='rep'?`${G4.t(SRC.KIND.rep)} ${esc(s.repCode)}`:G4.t(SRC.KIND[s.kind]||s.kind);
+  const sheetLabel=n=>{const s=an.sheets.find(x=>x.name===n);return `«${esc(String(n).trim())}»${s&&s.kind==='master'?' ('+G4.t('القائمة الكاملة')+')':''}`};
+  const fields=[...new Set(cmp.conflicts.map(x=>x.field))];const srcSheets=[...new Set(cmp.conflicts.flatMap(x=>x.options.map(o=>o.sheet)))];
+  const ind=staged.raw.filter(r=>r._ind&&r._ind.length).length,unc=staged.raw.filter(r=>r._unc&&r._unc.length).length;
+  const list=cmp.conflicts.slice().sort((a,b)=>(!!(a.decision&&a.decision.choice&&a.decision.choice!=='later'))-(!!(b.decision&&b.decision.choice&&b.decision.choice!=='later'))||(b.critical-a.critical)||String(a.code).localeCompare(String(b.code)));
+  const opt=(v,l,sel)=>`<option value="${esc(v)}" ${sel?'selected':''}>${esc(l)}</option>`;
+  return `<div class="card" id="g4SrcPanel" style="margin:8px 0;border-color:#1b426f"><h4>${G4.t('مقارنة أوراق الملف')}</h4>
+   <p class="g4-muted">${G4.t('كل أوراق الملف تُقرأ وتُطابق بكود العميل. لا تُعتبر أي ورقة هي المرجع تلقائيًا: كل اختلاف ينتظر قرارك، والعميل الذي فيه اختلاف في المندوب أو المنطقة أو أيام الزيارة لا يُستورد حتى يُحسم. باقي العملاء يُستوردون عادي.')}</p>
+   <div class="tablewrap"><table id="g4SrcSheets"><thead><tr><th>${G4.t('الورقة')}</th><th>${G4.t('النوع')}</th><th>${G4.t('عملاء')}</th><th>${G4.t('سطر العناوين')}</th><th>${G4.t('أعمدة إضافية')}</th><th>${G4.t('ملاحظات')}</th></tr></thead><tbody>${
+     an.sheets.map(s=>`<tr data-sheet="${esc(s.name)}" data-kind="${esc(s.kind)}"><td>«${esc(s.name)}»</td><td>${kind(s)}</td><td>${s.records.length}</td><td>${s.headerRow||(s.headerless?G4.t('بدون'):'—')}</td><td>${esc(s.extraCols.filter(e=>e.used).map(e=>e.header).join('، ')||'—')}</td><td>${esc(s.notes.join(' · '))}</td></tr>`).join('')}</tbody></table></div>
+   <div class="g4-grid"><div class="g4-kpi"><div class="mut">${G4.t('عملاء (بدون تكرار)')}</div><div class="val">${cmp.customers}</div></div>
+    <div class="g4-kpi ${cmp.conflicts.length?'warn':''}"><div class="mut">${G4.t('اختلافات')}</div><div class="val" id="g4SrcConf">${cmp.conflicts.length}</div></div>
+    <div class="g4-kpi ${cmp.unresolved.length?'bad':'ok'}"><div class="mut">${G4.t('بانتظار قرار')}</div><div class="val" id="g4SrcOpen">${cmp.unresolved.length}</div></div>
+    <div class="g4-kpi"><div class="mut">${G4.t('عملاء محجوزون')}</div><div class="val" id="g4SrcHeld">${cmp.held}</div></div>
+    <div class="g4-kpi"><div class="mut">${G4.t('مؤشرات حالة (لا تغيّر الحالة)')}</div><div class="val">${ind}</div></div>
+    <div class="g4-kpi"><div class="mut">${G4.t('أعمدة غير مصنفة')}</div><div class="val">${unc}</div></div></div>
+   ${cmp.conflicts.length?`<div class="g4-actions" id="g4SrcBulkBar"><label>${G4.t('الحقل')} <select id="g4SrcBulkField">${opt('!',G4.t('كل الحقول المؤثرة'))}${opt('*',G4.t('كل الحقول'))}${fields.map(f=>opt(f,G4.t((SRC.FIELDS.find(x=>x[0]===f)||[f,f])[1]))).join('')}</select></label>
+     <label>${G4.t('القرار')} <select id="g4SrcBulkSrc">${opt('','—')}${srcSheets.map(n=>opt(n,G4.t('قيمة الورقة')+' «'+String(n).trim()+'»')).join('')}${opt('keep',G4.t('إبقاء القيمة المخزنة'))}${opt('later',G4.t('لاحقًا (مراجعة)'))}</select></label>
+     <button type="button" class="btn alt" id="g4SrcBulk">${G4.t('تطبيق على كل الاختلافات المطابقة')}</button><button type="button" class="btn alt" id="g4SrcClear">${G4.t('إلغاء كل القرارات')}</button></div>
+   <div class="tablewrap" style="max-height:420px"><table id="g4SrcConflicts"><thead><tr><th>${G4.t('العميل')}</th><th>${G4.t('الحقل')}</th><th>${G4.t('القيم في الأوراق')}</th><th>${G4.t('القيمة المخزنة')}</th><th>${G4.t('القرار')}</th></tr></thead><tbody>${
+     list.slice(0,400).map(x=>{const d=R[x.id]||null,ch=d&&d.choice||'';
+       return `<tr data-cf="${esc(x.id)}" data-field="${esc(x.field)}"><td>${esc(x.code)}<div class="g4-muted">${esc(x.name)}</div></td><td>${esc(G4.t(x.label))}${x.critical?' ⛔':''}</td><td>${x.options.map(o=>`<div>${sheetLabel(o.sheet)} ${G4.t('صف')} ${o.row}: <b>${esc(o.text)}</b></div>`).join('')}</td><td>${x.current==null?'—':esc(x.current)}</td>
+        <td><select data-srcdec="${esc(x.id)}">${opt('',G4.t('بانتظار قرار'),!ch)}${x.options.map(o=>opt(o.id,String(o.sheet).trim()+' : '+o.row,ch===o.id)).join('')}${x.exists?opt('keep',G4.t('إبقاء القيمة المخزنة'),ch==='keep'):''}${opt('manual',G4.t('قيمة يدوية'),ch==='manual')}${opt('later',G4.t('لاحقًا (مراجعة)'),ch==='later')}</select>
+        <input data-srcman="${esc(x.id)}" ${ch==='manual'?'':'hidden'} value="${esc(d&&d.value||'')}" placeholder="${esc(x.field==='days'?'sat,mon …':'')}" style="max-width:140px"></td></tr>`}).join('')}</tbody></table></div>
+   ${list.length>400?`<p class="g4-muted">${G4.t('معروض أول 400 اختلاف – استخدم التطبيق الجماعي للباقي.')}</p>`:''}`:`<div class="notice ok">${G4.t('لا توجد اختلافات بين الأوراق.')}</div>`}</div>`;
+}
+function wireSources(el){
+  if(!staged||!staged.sources)return;const R=staged.opts.resolutions=staged.opts.resolutions||{};
+  const resrc=()=>{staged.raw=SRC.rows(staged.sources,R);staged.res=validate(staged.type,staged.raw,staged.opts);G4.dirty=true;preview(el)};
+  const dec=(choice,extra)=>({choice,by:G4.email(),at:G4.now(),...(extra||{})});
+  el.querySelectorAll('[data-srcdec]').forEach(s=>s.onchange=()=>{const id=s.dataset.srcdec;
+    if(!s.value){delete R[id];return resrc()}
+    if(s.value==='manual'){const inp=el.querySelector(`[data-srcman="${CSS.escape(id)}"]`);if(inp){inp.hidden=false;inp.focus()}R[id]=dec('manual',{value:inp?inp.value.trim():''});if(inp&&inp.value.trim())resrc();return}
+    R[id]=dec(s.value);resrc()});
+  el.querySelectorAll('[data-srcman]').forEach(i=>i.onchange=()=>{R[i.dataset.srcman]=dec('manual',{value:i.value.trim()});resrc()});
+  const bk=G4.$('g4SrcBulk');if(bk)bk.onclick=()=>{const f=G4.$('g4SrcBulkField').value,src=G4.$('g4SrcBulkSrc').value;if(!src)return alert(G4.t('اختر القرار.'));
+    const todo=[];(staged.cmp?staged.cmp.conflicts:[]).filter(x=>f==='*'||(f==='!'?x.critical:x.field===f)).forEach(x=>{let ch=null;
+      if(src==='keep'){if(x.exists)ch='keep'}else if(src==='later')ch='later';else{const o=x.options.find(o=>String(o.sheet)===src);if(o)ch=o.id}if(ch)todo.push([x.id,ch])});
+    if(!todo.length)return alert(G4.t('لا توجد اختلافات مطابقة.'));
+    if(!confirm(G4.t('تطبيق القرار على')+' '+todo.length+' '+G4.t('اختلاف؟')))return;
+    todo.forEach(([id,ch])=>R[id]=dec(ch,{bulk:true}));resrc()};
+  const cl=G4.$('g4SrcClear');if(cl)cl.onclick=()=>{if(!Object.keys(R).length)return;if(!confirm(G4.t('إلغاء كل القرارات')+'؟'))return;Object.keys(R).forEach(k=>delete R[k]);resrc()};
+  el.querySelectorAll('[data-vov]').forEach(b=>b.onchange=()=>{const o=staged.opts.visitOverride=staged.opts.visitOverride||{};if(b.checked)o[b.dataset.vov]=true;else delete o[b.dataset.vov];
+    staged.res=validate(staged.type,staged.raw,staged.opts);G4.dirty=true;preview(el)});
+}
+// GEN 4.5 (P1/D4): manual visit days that differ from the file stay; replacing them is an explicit, authorised, audited choice
+function visitPanel(){
+  const l=(staged.res&&staged.res.visitManual)||[];if(!l.length)return '';const o=staged.opts.visitOverride=staged.opts.visitOverride||{};const can=G4.can('datacenter','approve');
+  return `<div class="card" id="g4DcVisitMan" style="margin:8px 0;border-color:#e6b84d"><h4>${G4.t('أيام زيارة يدوية مختلفة عن الملف')} (${l.length})</h4>
+   <p class="g4-muted">${G4.t('التعديل اليدوي له الأولوية: تبقى الأيام اليدوية ما لم تختر صراحةً تطبيق أيام الملف لعميل معيّن (يُسجَّل في التدقيق).')}${can?'':' '+G4.t('تطبيق أيام الملف يحتاج صلاحية اعتماد مركز البيانات.')}</p>
+   <div class="tablewrap"><table><thead><tr><th>${G4.t('العميل')}</th><th>${G4.t('اليدوي')}</th><th>${G4.t('الملف')}</th><th>${G4.t('تطبيق أيام الملف')}</th></tr></thead><tbody>${
+    l.slice(0,300).map(x=>{const cu=G4.customer(x.code);return `<tr><td>${esc(x.code)} · ${esc(cu&&cu.name||'')}</td><td>${esc(x.manual)}</td><td>${esc(x.file)}</td><td><input type="checkbox" data-vov="${esc(x.code)}" ${o[x.code]?'checked':''} ${can&&V.canEdit(cu)?'':'disabled'}></td></tr>`}).join('')}</tbody></table></div></div>`;
+}
+// GEN 4.5 (P1/Q2): customers of the database that are NOT in this customer file – shown only. Nothing changes for them:
+// they are not deactivated, not moved and not deleted (identity = customer code; a customer absent from a file stays as it is)
+function absentPanel(){
+  if(!staged||staged.type!=='customers'||!staged.res)return '';
+  const key=v=>{const s=String(v==null?'':v).trim();return G4.codes&&G4.codes.key?(G4.codes.key(s)||s.toUpperCase()):s.toUpperCase()};
+  const inFile=new Set(staged.res.rows.map(r=>key(r.data&&(r.data.code||r.data.customerCode)||'')));
+  const l=(db.customers||[]).filter(c=>c&&!c.archived&&G4.visible(c)&&!inFile.has(key(c.code)));if(!l.length)return '';
+  const by={};l.forEach(c=>{const k=String(c.repCode||'—');by[k]=(by[k]||0)+1});
+  return `<details class="card" id="g4DcAbsent" style="margin:8px 0"><summary>${G4.t('عملاء في القاعدة وليسوا في هذا الملف')} (<b id="g4DcAbsentN">${l.length}</b>) – ${G4.t('عرض فقط: لا يتغير لهم شيء ولا يُوقفون')}</summary>
+   <div class="g4-muted">${G4.t('حسب المندوب')}: ${Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([k,n])=>esc(k)+' = '+n).join(' · ')}</div>
+   <div class="tablewrap" style="max-height:300px"><table><thead><tr><th>${G4.t('العميل')}</th><th>${G4.t('المندوب')}</th><th>${G4.t('المنطقة')}</th></tr></thead><tbody>${
+    l.slice(0,300).map(c=>`<tr data-absent="${esc(c.code)}"><td>${esc(c.code)} · ${esc(c.name||'')}</td><td>${esc(c.repCode||'')}</td><td>${esc(c.regionId||'')}</td></tr>`).join('')}</tbody></table></div>
+   ${l.length>300?`<p class="g4-muted">${G4.t('معروض أول 300')}</p>`:''}</details>`;
 }
 // corrections inside the preview: rows with problems can be fixed here, then validated again
 // GEN 4.3 (#2): rows whose customer code is only SIMILAR to a master customer wait here for the user's confirmation
@@ -5045,21 +5423,39 @@ const COMMIT=E.commitFns={
       created.push(x.id);ex.set(ck,(ex.get(ck)||0)+1)});
     if(errors.length&&G4.recordExceptions)G4.recordExceptions(job,errors.map(e=>({n:e.n,issues:[e.error],data:(rows.find(r=>r._n===e.n)||{})})));
     return {undo:{created},result:{created:created.length,duplicates:dup,refused:errors.length,errors:errors.slice(0,50)}}},
-  customers(job,rows){const undo={created:[],before:[]};let created=0,updated=0,transferred=0;
+  customers(job,rows){const undo={created:[],before:[],asg:[],debts:[]};let created=0,updated=0,transferred=0,visits=0,visitOverrides=0,held=0;
+    const at=G4.now(),ov=(job.opts&&job.opts.visitOverride)||{},V=G4.visit;
     rows.forEach(r=>{let c=C(r.code);
-      if(!c){const rp=G4.rep(r.repCode);c={code:r.code,systemCode:r.code,name:r.name||r.code,rep:rp?.name||'',repCode:String(r.repCode||''),visitDays:'',location:r.location||'',phone:r.phone||'',discount:'',creditLimit:'',branches:'',paymentMethod:'',paymentType:'',accountantPhone:'',customerPhone:'',supplyType:'',items:'',notes:'',status:r.status||'نشط',customerType:r.customerType||'تجاري',sales2025:'',sales2026:'',files:[],regionId:r.region||(rp?.regionIds||['UNASSIGNED'])[0],sectorId:rp?.sectorId||'RYD',importId:job.id};
+      // GEN 4.5 (P1/D1): a row of an unapproved rep never reaches the database (refused in the preview; checked again here)
+      if(r.repCode&&G4.isApprovedRep&&!G4.isApprovedRep(r.repCode)){held++;return}
+      // GEN 4.5 (P1/D3): a new customer gets the region written in the file, else UNASSIGNED – never the region of its rep
+      if(!c){const rp=G4.rep(r.repCode);c={code:r.code,systemCode:r.code,name:r.name||r.code,rep:rp?.name||'',repCode:String(r.repCode||''),visitDays:'',location:r.location||'',phone:r.phone||'',discount:'',creditLimit:'',branches:'',paymentMethod:'',paymentType:'',accountantPhone:'',customerPhone:'',supplyType:'',items:'',notes:'',status:r.status||'نشط',customerType:r.customerType||'تجاري',sales2025:'',sales2026:'',files:[],regionId:r.region||'UNASSIGNED',sectorId:rp?.sectorId||'RYD',importId:job.id};
+        if(r.nameEn)c.nameEn=r.nameEn;
         db.customers.push(c);undo.created.push(c.code);created++;
         G4.arr('assignments').push({id:G4.id('ASG'),customerCode:c.code,repCode:c.repCode,regionId:c.regionId,sectorId:c.sectorId,from:G4.today(),to:null,by:G4.email(),source:'import',importId:job.id});
-      }else{undo.before.push(JSON.parse(JSON.stringify(c)));['name','phone','location','status','customerType'].forEach(k=>{if(r[k])c[k]=r[k]});
+      }else{undo.before.push(JSON.parse(JSON.stringify(c)));
+        const moving=r.repCode&&r.repCode!==String(c.repCode);
+        // GEN 4.5 (P1): the undo of this file also restores the assignments and the debts of the customers it moved
+        if(moving){G4.arr('assignments').filter(a=>a.customerCode===c.code).forEach(a=>undo.asg.push(JSON.parse(JSON.stringify(a))));
+          (db.debts||[]).filter(d=>String(d.customerCode)===c.code).forEach(d=>undo.debts.push({id:d.id,repCode:d.repCode,regionId:d.regionId,sectorId:d.sectorId,repAtIssue:d.repAtIssue==null?null:d.repAtIssue}))}
+        ['name','nameEn','phone','location','status','customerType'].forEach(k=>{if(r[k])c[k]=r[k]});
         if(r.region)c.regionId=r.region;
-        if(r.repCode&&r.repCode!==String(c.repCode)){const nr=G4.rep(r.repCode),regs=(nr&&nr.regionIds)||[];   // E2E-XL fix (#13): region of the new rep
-          G4.approvalTypes.transfer.apply({customerCode:c.code,toRep:r.repCode,toRegion:r.region||(regs.length&&!regs.includes(c.regionId)?regs[0]:c.regionId)||'UNASSIGNED',effectiveFrom:G4.today()},{id:job.approvalId||job.id});transferred++}
+        // GEN 4.5 (P1/D2): a rep change keeps the customer's region unless the file gives one (replaces the E2E-XL #13 inference)
+        if(moving){G4.approvalTypes.transfer.apply({customerCode:c.code,toRep:r.repCode,toRegion:r.region||c.regionId||'UNASSIGNED',effectiveFrom:G4.today()},{id:job.approvalId||job.id});transferred++}
         updated++}
+      // GEN 4.5 (P1/D4): imported visit plan (empty cells keep known days); the manual plan stays unless overridden for this customer
+      if(V&&r.visit){const v=V.applyImport(c,r.visit,{importId:job.id,file:job.fileName,src:(r._src&&r._src.visit)||'',override:!!ov[c.code],by:job.approvedBy||G4.email(),at});
+        if(v.changed)visits++;if(v.replaced){visitOverrides++;G4.audit('visit-plan-import-override','customer',c.code,{importId:job.id,file:job.fileName})}}
+      // GEN 4.5 (P1/D6): status lists / flags and unexplained columns are kept as they are in the file – never mapped to a status
+      if(Array.isArray(r._ind))c.sourceIndicators=r._ind.map(x=>({...x,importId:job.id,file:job.fileName,at}));
+      if(Array.isArray(r._unc))c.unclassifiedFields=r._unc.map(x=>({...x,importId:job.id,file:job.fileName,at}));
+      if(r._geo&&!(c.geo&&c.geo.lat===r._geo.lat&&c.geo.lng===r._geo.lng))c.geoCandidate={lat:r._geo.lat,lng:r._geo.lng,src:r._geo.src||'',sheet:String(r._geo.src||'').split('!')[0],row:Number(String(r._geo.src||'').split('!')[1])||null,importId:job.id,file:job.fileName,at,status:'pending'};
+      if(r._src)c.importSource={importId:job.id,file:job.fileName,at,fields:r._src};
       if(Number.isFinite(r.lat)&&Number.isFinite(r.lng))G4.map&&G4.map.setLocation(c.code,{lat:r.lat,lng:r.lng,accuracy:null,source:'import'},job.id,true);
     });
-    return {undo,result:{created,updated,transferred}}},
+    return {undo,result:{created,updated,transferred,visits,visitOverrides,refusedUnapproved:held}}},
   reps(job,rows){const undo={created:[],before:[]};
-    rows.forEach(r=>{let x=G4.rep(r.code);if(!x){db.reps.push({code:r.code,repCode:r.code,name:r.name,phone:r.phone,regionIds:[r.region||'UNASSIGNED'],regionId:r.region||'UNASSIGNED',sectorId:'RYD',active:true,createdAt:G4.now(),importId:job.id});undo.created.push(r.code)}
+    rows.forEach(r=>{let x=G4.rep(r.code);if(!x&&G4.isApprovedRep&&!G4.isApprovedRep(r.code))return;if(!x){db.reps.push({code:r.code,repCode:r.code,name:r.name,phone:r.phone,regionIds:[r.region||'UNASSIGNED'],regionId:r.region||'UNASSIGNED',sectorId:'RYD',active:true,createdAt:G4.now(),importId:job.id});undo.created.push(r.code)}
       else{undo.before.push(JSON.parse(JSON.stringify(x)));x.name=r.name;if(r.phone)x.phone=r.phone;if(r.region){x.regionIds=[r.region];x.regionId=r.region}(db.customers||[]).forEach(c=>{if(String(c.repCode)===String(x.code))c.rep=x.name})}});
     return {undo,result:{created:undo.created.length,updated:undo.before.length}}},
   targets(job,rows){const undo={before:[],created:[]};
@@ -5087,13 +5483,13 @@ const officialMonthSales=(m)=>G4.salesFigures({month:m}).net;   // GEN 4.3 (#7):
 // screens show whole riyals: values read from the screen may differ from the exact total by rounding only
 const near=(a,b)=>Math.abs((Number(a)||0)-(Number(b)||0))<1;
 const VERIFY={
-  sales(job){const ids=job.result.createdIds||[];const have=new Set((db.sales||[]).map(x=>x.id));const miss=ids.filter(i=>!have.has(i));if(miss.length)return {review:true,detail:miss.length+' missing'};
+  sales(job){const ids=job.result.createdIds||[];/* GEN 4.5 (RC): a returns file creates returns – they are checked in db.returns */const have=new Set((db[job.type==='returns'?'returns':'sales']||[]).map(x=>x.id));const miss=ids.filter(i=>!have.has(i));if(miss.length)return {review:true,detail:miss.length+' missing'};
     if(job.type==='sales'){const dupIds=(db.sales||[]).map(x=>x.id);if(new Set(dupIds).size!==dupIds.length)return {review:true,detail:'duplicate ids'}}return {ok:true}},
   movement(){if(typeof drawSalesMovement==='function')drawSalesMovement();return {ok:true}},
   dashboard(){const m=G4.month();drawDashboard();const shown=kpiValue('#kpis','المبيعات المحققة'),exp=officialMonthSales(m);
     const tShown=kpiValue('#kpis','الهدف الشهري'),tExp=G4.allRepsTarget(m).amount;
     if(!near(shown,exp))return {review:true,detail:`sales ${shown} ≠ ${exp}`};if(!near(tShown,tExp))return {review:true,detail:`target ${tShown} ≠ ${tExp}`};
-    const oShown=kpiValue('#kpis','المديونيات'),oExp=r2((db.debts||[]).filter(d=>d.outstandingImport!==false).reduce((s,d)=>s+(Number(d.amount)||0),0));
+    /* HF 2026-12-06: dashboard card renamed in 2b8245a */const oShown=(v=>Number.isFinite(v)?v:kpiValue('#kpis','المديونيات'))(kpiValue('#kpis','إجمالي المديونيات')),oExp=r2((db.debts||[]).filter(d=>d.outstandingImport!==false).reduce((s,d)=>s+(Number(d.amount)||0),0));
     if(Number.isFinite(oShown)&&!near(oShown,oExp))return {review:true,detail:`outstanding ${oShown} ≠ ${oExp}`};return {ok:true}},
   targets(job){const m=G4.month();const sum=G4.repsAll().reduce((s,r)=>s+G4.targetFor(r,m),0);if(!Number.isFinite(sum))return {review:true,detail:'target NaN'};
     if(job.type==='targets'){const bad=DC().rowsOf(job.id).filter(r=>G4.targetSet({...r,scope:r.scope||'rep',sectorId:'RYD'})!==r.amount);if(bad.length)return {review:true,detail:bad.length+' targets differ'}}return {ok:true}},
@@ -5156,7 +5552,7 @@ async function distribute(job){
 
 // ---------------------------------------------------------------- run / retry / undo
 E.run=async(jobId,opt)=>{
-  const job=DC().job(jobId);if(!job)return;
+  let job=DC().job(jobId);if(!job)return;
   if(job.status==='completed')return G4.toast(G4.t('العملية مكتملة بالفعل'));
   if(!['approved','committing','distributing','failed','requires_review'].includes(job.status))return G4.toast(G4.t('العملية غير معتمدة'),'bad');
   if(job.lease&&job.lease.device!==deviceId()&&Date.parse(job.lease.until)>Date.now())return G4.toast(G4.t('العملية قيد التنفيذ على جهاز آخر'),'bad');
@@ -5180,12 +5576,14 @@ E.run=async(jobId,opt)=>{
       if(window.MaramiSync)MaramiSync.engineJob=null;
     }else log(job,'commit skipped (already committed)');
     await distribute(job);
-    delete job.lease;G4.save('distributed');
+    // GEN 4.5 (P2): a completed customer file becomes the next version of the customer master (the pointer = latest not undone)
+    if(job.type==='customers'&&job.status==='completed'&&!job.masterVersion){job.masterVersion=DC().nextMasterVersion();log(job,'customer master version '+job.masterVersion)}
+    delete job.lease;/* HF 2026-12-06: result audit entry before the last save (it was written after it and not uploaded) */G4.audit('import-'+job.status,job.type,job.id,{distribution:Object.fromEntries(Object.entries(job.distribution).map(([k,v])=>[k,v.status]))});G4.save('distributed');
     await uploaded(job,G4.t('إعلان النتيجة'));
-    G4.audit('import-'+job.status,job.type,job.id,{distribution:Object.fromEntries(Object.entries(job.distribution).map(([k,v])=>[k,v.status]))});
     if(job.type==='customers'&&job.status==='completed'&&G4.offerMaster)setTimeout(()=>G4.offerMaster(job),400);   // GEN 4.3 (hotfix)
     G4.toast(job.status==='completed'?G4.t('اكتمل الاستيراد ووصل لكل الوحدات'):G4.t('الاستيراد يحتاج متابعة: ')+G4.t(DC().JST[job.status]),job.status==='completed'?'ok':'bad');
   }catch(e){
+    job=DC().job(jobId)||job;   // GEN 4.5 (RC): a rolled-back commit restored the data from its snapshot – the failure goes on the job the data holds
     if(window.MaramiSync)MaramiSync.engineJob=null;
     job.status='failed';job.lastError=String(e.message||e);delete job.lease;log(job,'failed',{error:job.lastError});G4.logError(e,'engine:'+job.id);G4.save('engine-failed');
     G4.toast(G4.t('فشل تنفيذ العملية: ')+job.lastError,'bad');
@@ -5202,7 +5600,11 @@ E.undo=async(jobId)=>{
   else if(job.type==='sales'){const c=new Set(u.created);db.sales=db.sales.filter(x=>!c.has(x.id)).concat(u.removed||[])}
   else if(job.type==='returns'){const c=new Set(u.created);db.returns=G4.arr('returns').filter(x=>!c.has(x.id))}
   else if(job.type==='collections'){const c=new Set(u.created);db.collections=G4.arr('collections').filter(x=>!c.has(x.id))}
-  else if(job.type==='customers'){const c=new Set(u.created);db.customers=db.customers.filter(x=>!c.has(x.code));u.before.forEach(b=>{const i=db.customers.findIndex(x=>x.code===b.code);if(i>=0)db.customers[i]=b})}
+  else if(job.type==='customers'){const c=new Set(u.created);db.customers=db.customers.filter(x=>!c.has(x.code));u.before.forEach(b=>{const i=db.customers.findIndex(x=>x.code===b.code);if(i>=0)db.customers[i]=b});
+    // GEN 4.5 (P1): the assignments this file created go too; the customers it moved get their assignments and debts back
+    const moved=new Set((u.asg||[]).map(a=>a.customerCode)),mine=a=>a.importId===job.id||(!!a.approvalId&&(a.approvalId===job.id||a.approvalId===job.approvalId));
+    db.assignments=G4.arr('assignments').filter(a=>!(mine(a)||moved.has(a.customerCode)||c.has(a.customerCode))).concat(u.asg||[]);
+    (u.debts||[]).forEach(b=>{const d=(db.debts||[]).find(x=>x.id===b.id);if(d){Object.assign(d,{repCode:b.repCode,regionId:b.regionId,sectorId:b.sectorId});if(b.repAtIssue==null)delete d.repAtIssue;else d.repAtIssue=b.repAtIssue}})}
   else if(job.type==='reps'){const c=new Set(u.created);db.reps=db.reps.filter(x=>!c.has(x.code));u.before.forEach(b=>{const i=db.reps.findIndex(x=>x.code===b.code);if(i>=0)db.reps[i]=b})}
   else if(job.type==='assign'){(u.debts||[]).forEach(b=>{const d=(db.debts||[]).find(x=>x.id===b.id);if(d)Object.assign(d,{repCode:b.repCode,regionId:b.regionId,sectorId:b.sectorId})});const codes=new Set(u.before.map(b=>b.code));db.assignments=G4.arr('assignments').filter(a=>!codes.has(a.customerCode)).concat(u.asg);u.before.forEach(b=>{const i=db.customers.findIndex(x=>x.code===b.code);if(i>=0)db.customers[i]=b})}
   else if(job.type==='targets'){const c=new Set(u.created);db.targets=G4.arr('targets').filter(x=>!c.has(x.id));u.before.forEach(b=>{const i=db.targets.findIndex(x=>x.id===b.id);if(i>=0)db.targets[i]=b})}
@@ -5238,7 +5640,22 @@ const AR=/[؀-ۿ]/;
 // Arabic presentation forms (common in ERP PDFs) → normal letters; Persian yeh/kaf → Arabic
 P.letters=s=>String(s==null?'':s).replace(/[\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069\ufeff]/g,'').normalize('NFKC').replace(/ی/g,'ي').replace(/ک/g,'ك');
 P.digits=s=>String(s==null?'':s).replace(/[٠-٩]/g,d=>String(d.charCodeAt(0)-0x660)).replace(/[۰-۹]/g,d=>String(d.charCodeAt(0)-0x6F0)).replace(/٫/g,'.').replace(/٬/g,',').replace(/[‎‏‪-‮⁦-⁩]/g,'');
-P.num=v=>{let s=P.digits(v).trim();if(!s)return NaN;const neg=/^\(.*\)$/.test(s)||/-$/.test(s)||/^-/.test(s);s=s.replace(/[^\d.]/g,'');if(!s||s==='.')return NaN;const n=Number(s);return Number.isFinite(n)?(neg?-n:n):NaN};
+/* GEN 4.5 (P3): an amount is read only when the cell IS a number – thousands commas, one decimal point, minus
+   before / after or parentheses; currency marks are dropped. Anything else (a date, a code, 1.234,50, 12,34, «1,000 Cr») is
+   NOT a number: the line goes to review instead of carrying an invented amount. */
+P.CURRENCY=/(?:ر\.\s?س\.?|ر\s?س|ريال(?:\s*سعودي)?|SAR|S\.R\.?)/gi;
+P.num=v=>{if(typeof v==='number')return Number.isFinite(v)?v:NaN;
+  let s=P.digits(v).replace(P.CURRENCY,' ').replace(/[−‒–—]/g,'-').replace(/،/g,',').replace(/\s*([,.()\-])\s*/g,'$1').trim();if(!s)return NaN;
+  if(/\s/.test(s))return NaN;   // «100 200»: two numbers or a space-grouped one – not decided here, the line goes to review
+  const m=s.match(/^(\()?(-)?((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)(-)?(\))?$/);if(!m||!!m[1]!==!!m[5])return NaN;
+  const n=Number(m[3].replace(/,/g,''));return Number.isFinite(n)?(m[1]||m[2]||m[4]?-n:n):NaN};
+// the numbers written inside a text (dates removed first): [{t: as written, v: value}]
+P.numsIn=t=>(P.digits(t).replace(/\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}|\d{4}-\d{1,2}-\d{1,2}/g,' ').match(/\(?-?\d[\d,]*(?:\.\d+)?-?\)?/g)||[]).map(x=>({t:x,v:P.num(x)})).filter(x=>Number.isFinite(x.v));
+// the amount of a total line read from its texts: never the rep code; a number written with separators is preferred
+P.lineAmount=(texts,rep)=>{const vals=(texts||[]).flatMap(P.numsIn).filter(x=>!(rep&&Math.abs(x.v)===Number(rep)));const fmt=vals.filter(x=>/[.,]/.test(x.t));
+  const b=(fmt.length?fmt:vals).sort((a,c)=>Math.abs(c.v)-Math.abs(a.v))[0];return b?b.v:NaN};
+// a statement date as an ISO day, or '' when it is not a real day in the d/m/yyyy or yyyy-m-d reading
+P.day=x=>{if(!x)return '';const d=DC2(x),t=new Date(d+'T12:00:00Z');return /^\d{4}-\d{2}-\d{2}$/.test(d)&&!isNaN(t)&&t.toISOString().slice(0,10)===d?d:''};
 const nk=s=>P.digits(P.letters(s)).toLowerCase().replace(/[ً-ٰٟـ]/g,'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[^a-z0-9؀-ۿ]/g,'');
 
 // ---------------------------------------------------------------- header vocabulary (normalised)
@@ -5446,9 +5863,9 @@ P.extract=(doc,header)=>{
       const rec={},conf={};l.cells.forEach(c=>{const col=colOf(c,0,p.w);if(!col)return;rec[col.field]=rec[col.field]?rec[col.field]+' '+c.text:c.text;
         if(c.conf!=null)conf[col.field]=Math.min(conf[col.field]??100,c.conf)});
       // a total line: the amount is a cell without letters ("إجمالي المندوب 3512 | 3,500.00" must give 3,500, never the rep code)
-      if(TOTAL_RX.test(t)&&!rec.customerCode){const LET=/[A-Za-z؀-ۿ]/;const numCells=l.cells.filter(c=>!LET.test(P.digits(c.text).replace(/[٫٬]/g,''))).map(c=>P.num(c.text)).filter(Number.isFinite);
+      if(TOTAL_RX.test(t)&&(!rec.customerCode||TOTAL_RX.test(P.letters(rec.customerCode)))){/* GEN 4.5 (P3) */const LET=/[A-Za-z؀-ۿ]/;const numCells=l.cells.filter(c=>!LET.test(P.digits(c.text).replace(/[٫٬]/g,''))).map(c=>P.num(c.text)).filter(Number.isFinite);
         const codes=new Set((P.digits(t).match(/\d{3,6}/g)||[]).filter(x=>!/[.,]/.test(x)).map(Number));
-        const v=P.num(rec.amount!=null&&!LET.test(P.digits(rec.amount))?rec.amount:(numCells.length?numCells.sort((a,b)=>Math.abs(b)-Math.abs(a))[0]:(l.cells.map(c=>P.num(c.text)).filter(x=>Number.isFinite(x)&&!(rep&&x===Number(rep))).sort((a,b)=>Math.abs(b)-Math.abs(a))[0])));if(Number.isFinite(v))totals.push({rep,amount:v,page:p.n,line:li+1,text:l.text,grand:/(العام|الكلي|الكشف|grand|statement)/i.test(t)});return}
+        const v=P.num(rec.amount!=null&&!LET.test(P.digits(rec.amount))?rec.amount:(numCells.length?numCells.sort((a,b)=>Math.abs(b)-Math.abs(a))[0]:P.lineAmount(l.cells.map(c=>c.text),rep)/* GEN 4.5 (P3) */));if(Number.isFinite(v))totals.push({rep,amount:v,page:p.n,line:li+1,text:l.text,grand:/(العام|الكلي|الكشف|grand|statement)/i.test(t)});return}
       const has=f=>rec[f]!=null&&String(rec[f]).trim()!=='';
       if(!has('customerCode')&&!has('amount')&&!has('invoice'))return;   // titles, notes, blank cells
       Object.keys(rec).forEach(k=>rec[k]=P.digits(rec[k]).trim());
@@ -5468,7 +5885,8 @@ P.extract=(doc,header)=>{
       if(p.method==='ocr')rec._conf=KEY.filter(f=>conf[f]!=null).reduce((m,f)=>Math.min(m,conf[f]),100);
       const readable=has('customerCode')&&(has('amount')||(has('originalAmount')&&has('paid')))&&has('date');
       rec._src=`${G4.t('ص')}${p.n}·${G4.t('س')}${li+1}${p.method==='ocr'?' OCR':''}`;
-      if(!readable||lowConf)rec._unreadable=readable?'low-confidence':'1';
+      const badNum=['amount','originalAmount','paid'].filter(f=>has(f)&&!Number.isFinite(P.num(rawAmt[f])));   // GEN 4.5 (P3)
+      if(!readable||lowConf)rec._unreadable=readable?'low-confidence':'1';else if(badNum.length)rec._unreadable='format';
       rows.push(rec);
     });
   });
@@ -5493,7 +5911,8 @@ P.mapUI=(el,doc,cb)=>{
      ${m?`<div class="notice">${G4.t('تم تطبيق ملف الربط المحفوظ')}: <b>${esc(m.profile.name)}</b> (${Math.round(m.score*100)}%)</div>`:''}
      ${an.header.guessed?`<div class="notice" style="border-color:#e6b84d">${G4.t('لم تُقرأ عناوين الأعمدة بوضوح. اربط كل عمود يدويًا أو اختر ملف ربط محفوظ.')}</div>`:''}
      <div class="g4-form"><div><label>${G4.t('ملف ربط محفوظ')}</label><select id="g4PdfProf"><option value="">—</option>${P.profiles().map(p=>`<option value="${esc(p.id)}" ${m&&m.profile.id===p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select></div>
-      <div><label>${G4.t('تاريخ الكشف')}</label><input type="date" id="g4PdfDate" value="${an.statementDate?DC2(an.statementDate):G4.today()}"></div></div>
+      <div><label>${G4.t('تاريخ الكشف')}</label><input type="date" id="g4PdfDate" value="${an.statementDate?P.day(an.statementDate):G4.today()}"></div></div>
+     ${an.statementDate&&!P.day(an.statementDate)?`<div class="notice" id="g4PdfDateBad" style="border-color:var(--red)">${G4.t('تاريخ الكشف في الملف غير صالح أو بصيغة غير مفهومة')}: <b>${esc(an.statementDate)}</b> – ${G4.t('اختر التاريخ يدويًا')}</div>`:''}${!an.statementDate?`<div class="notice" id="g4PdfDateNone" style="border-color:#e6b84d">${G4.t('لم يُقرأ تاريخ الكشف من الملف – تأكد من التاريخ قبل المتابعة')}</div>`:''}
      <h4>${G4.t('ربط الأعمدة')}</h4>
      <div class="tablewrap"><table id="g4PdfMap"><thead><tr><th>${G4.t('عنوان العمود في الملف')}</th><th>${G4.t('الحقل')}</th><th>${G4.t('أمثلة')}</th></tr></thead><tbody>${
       an.header.cols.map((c,i)=>`<tr><td>${esc(c.text)}</td><td><select data-col="${i}">${Object.entries(FIELD_LABEL).map(([k,l])=>`<option value="${k}" ${c.field===k?'selected':''}>${G4.t(l)}</option>`).join('')}</select></td><td class="g4-muted">${esc(sample.map(r=>r[c.field]||'').filter(Boolean).join(' · ').slice(0,80))}</td></tr>`).join('')}</tbody></table></div>
@@ -5506,10 +5925,11 @@ P.mapUI=(el,doc,cb)=>{
       const need=['customerCode','date'];const miss=need.filter(x=>!f.includes(x));
       if(!f.includes('amount')&&!(f.includes('originalAmount')&&f.includes('paid')))miss.push('amount');
       if(miss.length)return alert(G4.t('اربط الأعمدة المطلوبة')+': '+miss.map(x=>G4.t(FIELD_LABEL[x])).join('، '));
+      const sdv=G4.$('g4PdfDate').value;if(!sdv)return alert(G4.t('اختر تاريخ الكشف'));   // GEN 4.5 (P3)
       const name=G4.$('g4PdfProfName').value.trim();if(name&&G4.can('datacenter','import'))P.saveProfile(name,an.header);
       const ex2=P.extract(doc,an.header);
       cb(ex2.rows,{pdf:true,pages:doc.numPages,ocrPages:doc.ocrPages,methods:doc.pages.map(p=>p.method),conf:doc.pages.map(p=>p.conf),totals:ex2.totals,sections:ex2.sections,pageNumbers:ex2.pageNumbers,pageLines:ex2.pageLines,
-        fields:ex2.fields,statementDate:G4.$('g4PdfDate').value||G4.today(),profile:name||m?.profile?.name||'',header:an.header.cols.map(c=>({text:c.text,field:c.field}))});
+        fields:ex2.fields,statementDate:sdv,profile:name||m?.profile?.name||'',header:an.header.cols.map(c=>({text:c.text,field:c.field}))});
     };
   };
   draw();
@@ -5581,7 +6001,7 @@ R.analyse=(inp)=>{
       amount:Number.isFinite(d.amount)?r2(d.amount):NaN,originalAmount:Number.isFinite(d.originalAmount)?r2(d.originalAmount):null,paid:Number.isFinite(d.paid)?r2(d.paid):null,
       masterRep:S(d.repCode),sectionRep:S(raw&&raw.repCode).trim(),flags:[],state:'ok',fileCode:fileCode!==code?fileCode:undefined,suggestion:sugg?S(sugg.code):null};
     L.rep=L.masterRep||L.sectionRep;L.inScope=inScope(L.rep);L.sec=L.sectionRep||L.masterRep;
-    if(raw&&raw._unreadable){L.flags.push('UNREADABLE');ex('UNREADABLE',{n:L.n,rep:L.sec,msg:raw._unreadable==='low-confidence'?'قراءة غير مؤكدة من الصورة':'سطر غير مقروء'})}
+    if(raw&&raw._unreadable){L.flags.push('UNREADABLE');ex('UNREADABLE',{n:L.n,rep:L.sec,msg:raw._unreadable==='low-confidence'?'قراءة غير مؤكدة من الصورة':raw._unreadable==='format'?'مبلغ بصيغة غير مفهومة':'سطر غير مقروء'/* GEN 4.5 (P3) */})}
     else if(!code||!L.date||!Number.isFinite(L.amount)){L.flags.push('INCOMPLETE');ex('INCOMPLETE',{n:L.n,rep:L.sec,msg:'بيانات ناقصة'})}
     else if(!c&&sugg){L.flags.push('SUGGESTED_CUSTOMER');ex('SUGGESTED_CUSTOMER',{n:L.n,rep:L.sec,code:fileCode,suggestion:S(sugg.code),suggestionName:sugg.name||'',how:mm.how})}
     else if(!c){L.flags.push('UNMATCHED_CUSTOMER');ex('UNMATCHED_CUSTOMER',{n:L.n,rep:L.sec,code,known:!!dec.known[L.n]})}
@@ -6651,19 +7071,19 @@ G4.salesFigures=(o)=>{
   const custOk=c=>(!o.customer||S(c)===S(o.customer))&&(!o.cust||o.cust(S(c)))&&(!o.region||((G4.customer(c)||{}).regionId||'UNASSIGNED')===o.region);
   const cnt=x=>typeof saleInvoiceCount==='function'?saleInvoiceCount(x):(Number(x.invoices)>0?Number(x.invoices):(x.invoice||x.invoiceNo?1:0));
   const sales=(db.sales||[]).filter(L.counts);const cancelled=new Set(sales.filter(x=>x.reversalOf).map(x=>S(x.reversalOf)));
-  const byRep={};const B=k=>byRep[k]||(byRep[k]={invoices:0,cancellations:0,returns:0,net:0,count:0});const buyers=new Set();
+  const byRep={};const B=k=>byRep[k]||(byRep[k]={invoices:0,cancellations:0,returns:0,net:0,count:0});const buyers=new Set();const bRecs=[];   /* GEN 4.5 (TR): the records that make a customer a buyer (KPI A source records) */
   // GEN 4.3 (#13/D13.1): the user's scope (supervisor = his regions, sector manager = his sector, rep = own, admin = all) – the
   // rule of the lists; a record without region / sector takes its customer's
   const inScope=x=>{if(!G4.visible||o.allScope)return true;let r=x;if(!x.regionId&&!x.sectorId){const c=G4.customer(x.customerCode);if(c){const sc=G4.custScope(c);r=Object.assign({},x,{regionId:sc.regionId,sectorId:sc.sectorId})}}return G4.visible(r)};
   sales.forEach(x=>{if(!inP(x.date)||!custOk(x.customerCode)||!inScope(x))return;const rep=G4.saleRep(x);if(o.rep&&rep!==S(o.rep))return;const a=Number(x.amount)||0,b=B(rep);
-    if(x.reversalOf)b.cancellations-=a;else{b.invoices+=a;if(!cancelled.has(S(x.id))){b.count+=cnt(x);if(a>0)buyers.add(S(x.customerCode))}}});
+    if(x.reversalOf)b.cancellations-=a;else{b.invoices+=a;if(!cancelled.has(S(x.id))){b.count+=cnt(x);if(a>0){buyers.add(S(x.customerCode));bRecs.push(x)}}}});
   (Array.isArray(db.returns)?db.returns:[]).forEach(x=>{if(!x||x.reversalOf||!L.counts(x)||!inP(x.date)||!custOk(x.customerCode)||!inScope(x))return;const rep=G4.returnRep(x);if(o.rep&&rep!==S(o.rep))return;B(rep).returns+=Number(x.amount)||0});
   const tot={invoices:0,cancellations:0,returns:0,net:0,count:0};
   Object.values(byRep).forEach(b=>{b.invoices=r2(b.invoices);b.cancellations=r2(b.cancellations);b.returns=r2(b.returns);b.net=r2(b.invoices-b.cancellations-b.returns);
     tot.invoices+=b.invoices;tot.cancellations+=b.cancellations;tot.returns+=b.returns;tot.count+=b.count});
   tot.invoices=r2(tot.invoices);tot.cancellations=r2(tot.cancellations);tot.returns=r2(tot.returns);tot.net=r2(tot.invoices-tot.cancellations-tot.returns);
   const known=new Set((G4.repsAll?G4.repsAll():db.reps||[]).map(r=>S(r.code)));const unknownReps=Object.keys(byRep).filter(k=>!known.has(k)).sort();
-  return {...tot,buyers:buyers.size,buyerCodes:[...buyers],byRep,unknownReps,unknown:{net:r2(unknownReps.reduce((s,k)=>s+byRep[k].net,0)),count:unknownReps.reduce((s,k)=>s+byRep[k].count,0)},from,to};
+  return {...tot,buyers:buyers.size,buyerCodes:[...buyers],buyerRecords:bRecs,byRep,unknownReps,unknown:{net:r2(unknownReps.reduce((s,k)=>s+byRep[k].net,0)),count:unknownReps.reduce((s,k)=>s+byRep[k].count,0)},from,to};
 };
 // identity that must always hold: open invoices − advances + credit notes − returns = balance
 L.check=st=>Math.abs(r2(st.openTotal-st.advances+st.credits-st.returns)-st.balance)<0.01;
@@ -8086,53 +8506,113 @@ function loadLeaflet(){
 }
 G4.page('g4map',{ar:'خريطة العملاء',en:'Customer map',perm:['customers','view'],after:'visits',render:renderMap});
 const visitedThisMonth=()=>{const m=G4.month(),set=new Set();Object.entries(dailyVisitPlans||{}).forEach(([k,p])=>{if(k.slice(0,7)===m)(p.done||[]).forEach(c=>set.add(String(c)))});(db.visits||[]).forEach(v=>{if(String(v.date||'').slice(0,7)===m)set.add(String(v.customerCode))});return set};
+// GEN 4.5 (P6): the state of a customer's coordinates – known (valid), missing, invalid (not numbers, outside the earth's
+// range, or 0,0), pending (a candidate read from a file, waiting for a person). A candidate is NEVER drawn as a location and
+// no coordinate is ever made up. Before: a customer with invalid coordinates was neither on the map nor in the list.
+M.validLL=(lat,lng)=>{if(lat===''||lng===''||lat==null||lng==null||typeof lat==='boolean'||typeof lng==='boolean')return false;lat=Number(lat);lng=Number(lng);
+  return Number.isFinite(lat)&&Number.isFinite(lng)&&lat>=-90&&lat<=90&&lng>=-180&&lng<=180&&!(lat===0&&lng===0)};
+const given=v=>v!=null&&String(v).trim()!=='';   // an empty value is «no coordinate», not an invalid one
+M.geoState=c=>{if(!c)return 'missing';const g=c.geo;if(g&&typeof g==='object'&&(given(g.lat)||given(g.lng)))return M.validLL(g.lat,g.lng)?'known':'invalid';
+  if(c.geoCandidate&&c.geoCandidate.status==='pending')return 'pending';return 'missing'};
+// the visit check compares with the customer's location only when it is a VALID one (0,0 or text is not a location;
+// before, 0,0 gave «out of range» and a numeric text gave «no location» while the map would draw it)
+const verify0=M.verify;M.verify=(cust,cap)=>M.geoState(cust)!=='known'?{status:'no_customer_location',distanceM:null}
+  :verify0(Object.assign({},cust,{geo:Object.assign({},cust.geo,{lat:Number(cust.geo.lat),lng:Number(cust.geo.lng)})}),cap);
+M.GEO={known:'موقع صالح',missing:'بدون موقع',invalid:'إحداثيات غير صالحة',pending:'مرشّح من الملف بانتظار التحقق'};
+const stOf=c=>String(c.status||'نشط');
+const secOf=c=>G4.custScope(c).sectorId;   // the app's own default sector when none is set
+const secName=id=>{const x=(G4.sectors?G4.sectors():[]).find(s=>s.id===id);return x&&x.name||id};
+const zero=()=>({total:0,known:0,missing:0,invalid:0,pending:0,visited:0});
+const addTo=(o,st,v)=>{o.total++;o[st]++;if(v)o.visited++;return o};
+// coverage of the customers this user may see (not archived): totals, per coordinate state, sector → region → rep
 M.coverage=()=>{
-  const cs=(db.customers||[]).filter(c=>!c.archived&&G4.visible(G4.custScope(c)));const located=cs.filter(c=>c.geo&&Number.isFinite(c.geo.lat));const vis=visitedThisMonth();
-  const byRegion={};cs.forEach(c=>{const r=c.regionId||'UNASSIGNED';byRegion[r]=byRegion[r]||{total:0,located:0,visited:0};byRegion[r].total++;if(c.geo)byRegion[r].located++;if(vis.has(String(c.code)))byRegion[r].visited++});
-  const cells={};located.forEach(c=>{const k=(Math.floor(c.geo.lat/0.05)*0.05).toFixed(2)+','+(Math.floor(c.geo.lng/0.05)*0.05).toFixed(2);cells[k]=(cells[k]||0)+1});
-  return {total:cs.length,located:located.length,visited:cs.filter(c=>vis.has(String(c.code))).length,byRegion,dense:Object.entries(cells).sort((a,b)=>b[1]-a[1]).slice(0,5)};
+  const cs=(db.customers||[]).filter(c=>!c.archived&&G4.visible(G4.custScope(c)));const vis=visitedThisMonth();
+  const all=zero(),byRegion={},bySector={};
+  cs.forEach(c=>{const st=M.geoState(c),v=vis.has(String(c.code)),r=c.regionId||'UNASSIGNED',sec=secOf(c),rep=String(c.repCode||'');
+    addTo(all,st,v);addTo(byRegion[r]=byRegion[r]||zero(),st,v);
+    const S1=bySector[sec]=bySector[sec]||Object.assign(zero(),{regions:{}});addTo(S1,st,v);
+    const R1=S1.regions[r]=S1.regions[r]||Object.assign(zero(),{reps:{}});addTo(R1,st,v);
+    addTo(R1.reps[rep]=R1.reps[rep]||zero(),st,v)});
+  Object.values(byRegion).forEach(x=>x.located=x.known);
+  const cells={};cs.filter(c=>M.geoState(c)==='known').forEach(c=>{const la=Number(c.geo.lat),ln=Number(c.geo.lng);const k=(Math.floor(la/0.05)*0.05).toFixed(2)+','+(Math.floor(ln/0.05)*0.05).toFixed(2);cells[k]=(cells[k]||0)+1});
+  return {total:cs.length,located:all.known,visited:all.visited,states:all,byRegion,bySector,dense:Object.entries(cells).sort((a,b)=>b[1]-a[1]).slice(0,5)};
 };
 function colorOf(c,by,s){
   if(by==='status')return s.colors[c.status||'نشط']||s.colors.default;
   const keys=by==='rep'?G4.repsAll().map(r=>String(r.code)):G4.regions(true).map(r=>r.id);
   const v=by==='rep'?String(c.repCode):(c.regionId||'UNASSIGNED');return (s.colors[by+':'+v])||PALETTE[Math.max(0,keys.indexOf(v))%PALETTE.length];
 }
+const F=()=>renderMap.f||(renderMap.f={q:'',rep:'',reg:'',sec:'',st:'',geo:''});
+const COLS=['total','known','missing','invalid','pending','visited'];
 async function renderMap(el){
-  el=el||G4.pageBody('g4map');const s=G4.settings();const cov=M.coverage();
-  el.innerHTML=`<div class="card"><h2>${G4.t('خريطة العملاء والتغطية الجغرافية')}</h2>
-   <div class="g4-grid"><div class="g4-kpi"><div class="mut">${G4.t('عملاء بموقع محدد')}</div><div class="val">${cov.located} / ${cov.total}</div></div><div class="g4-kpi"><div class="mut">${G4.t('نسبة تحديد المواقع')}</div><div class="val">${cov.total?(cov.located/cov.total*100).toFixed(1)+'%':'—'}</div></div><div class="g4-kpi"><div class="mut">${G4.t('تغطية الزيارات هذا الشهر')}</div><div class="val">${cov.total?(cov.visited/cov.total*100).toFixed(1)+'%':'—'}</div></div></div>
-   <div class="g4-form" style="margin-top:8px"><div><label>${G4.t('بحث بالاسم أو الكود')}</label><input id="g4MapQ"></div><div><label>${G4.t('المندوب')}</label><select id="g4MapRep"><option value="">${G4.t('الكل')}</option>${G4.repOptions('',true)}</select></div><div><label>${G4.t('المنطقة')}</label><select id="g4MapReg"><option value="">${G4.t('الكل')}</option>${G4.regionOptions('',true)}</select></div><div><label>${G4.t('الحالة')}</label><select id="g4MapSt"><option value="">${G4.t('الكل')}</option><option>نشط</option><option>غير نشط</option><option>مؤرشف</option></select></div><div><label>${G4.t('لون العلامة حسب')}</label><select id="g4MapBy"><option value="status">${G4.t('الحالة')}</option><option value="rep">${G4.t('المندوب')}</option><option value="region">${G4.t('المنطقة')}</option></select></div></div>
+  el=el||G4.pageBody('g4map');const s=G4.settings();const cov=M.coverage();const f=F(),T=G4.t;
+  const pct=(n,d)=>{const v=G4.ratioPercent?G4.ratioPercent(n,d):(d>0?n/d*100:null);return v==null?'—':v.toFixed(1)+'%'};
+  // status values as they are in the data (no silent mapping); the usual three first
+  const statuses=[...new Set(['نشط','غير نشط','مؤرشف',...(db.customers||[]).filter(c=>G4.visible(G4.custScope(c))).map(stOf)])];
+  const cells=o=>COLS.map(k=>`<td data-n="${k}">${o[k]}</td>`).join('');
+  const drill=Object.entries(cov.bySector).map(([sid,S1])=>`<tr data-lvl="sector"><td><button class="g4-link" data-drill-sec="${esc(sid)}"><b>${esc(secName(sid))}</b></button></td>${cells(S1)}</tr>`+
+    Object.entries(S1.regions).map(([rid,R1])=>`<tr data-lvl="region"><td style="padding-inline-start:18px"><button class="g4-link" data-drill-sec="${esc(sid)}" data-drill-reg="${esc(rid)}">${esc(G4.regionName(rid))}</button></td>${cells(R1)}</tr>`+
+      Object.entries(R1.reps).map(([rc,P])=>`<tr data-lvl="rep"><td style="padding-inline-start:36px"><button class="g4-link" data-drill-sec="${esc(sid)}" data-drill-reg="${esc(rid)}" data-drill-rep="${esc(rc)}">${esc(rc?repLabel(rc,''):T('بدون مندوب'))}</button></td>${cells(P)}</tr>`).join('')).join('')).join('');
+  el.innerHTML=`<div class="card"><h2>${T('خريطة العملاء والتغطية الجغرافية')}</h2>
+   <div class="g4-grid"><div class="g4-kpi"><div class="mut">${T('عملاء بموقع محدد')}</div><div class="val" id="g4MapKnown">${cov.located} / ${cov.total}</div></div><div class="g4-kpi"><div class="mut">${T('نسبة تحديد المواقع')}</div><div class="val">${pct(cov.located,cov.total)}</div></div><div class="g4-kpi"><div class="mut">${T('تغطية الزيارات هذا الشهر')}</div><div class="val">${pct(cov.visited,cov.total)}</div></div></div>
+   <p id="g4MapStates" class="g4-muted">${['known','missing','invalid','pending'].map(k=>`<span data-geo-total="${k}">${T(M.GEO[k])}: <b>${cov.states[k]}</b></span>`).join(' · ')}</p>
+   <div class="g4-form" style="margin-top:8px"><div><label>${T('بحث بالاسم أو الكود')}</label><input id="g4MapQ" value="${esc(f.q)}"></div><div><label>${T('القطاع')}</label><select id="g4MapSec"><option value="">${T('الكل')}</option>${Object.keys(cov.bySector).concat((G4.sectors?G4.sectors():[]).map(x=>x.id)).filter((v,i,a)=>a.indexOf(v)===i).map(id=>`<option value="${esc(id)}">${esc(secName(id))}</option>`).join('')}</select></div><div><label>${T('المندوب')}</label><select id="g4MapRep"><option value="">${T('الكل')}</option>${G4.repOptions('',true)}</select></div><div><label>${T('المنطقة')}</label><select id="g4MapReg"><option value="">${T('الكل')}</option>${G4.regionOptions('',true)}</select></div><div><label>${T('الحالة')}</label><select id="g4MapSt"><option value="">${T('الكل')}</option>${statuses.map(v=>`<option value="${esc(v)}">${esc(T(v))}</option>`).join('')}</select></div><div><label>${T('حالة الإحداثي')}</label><select id="g4MapGeo"><option value="">${T('الكل')}</option>${['known','missing','invalid','pending'].map(k=>`<option value="${k}">${T(M.GEO[k])}</option>`).join('')}</select></div><div><label>${T('لون العلامة حسب')}</label><select id="g4MapBy"><option value="status">${T('الحالة')}</option><option value="rep">${T('المندوب')}</option><option value="region">${T('المنطقة')}</option></select></div></div>
    <div id="g4MapBox" style="height:460px;border-radius:12px;border:1px solid var(--line);margin-top:10px;z-index:0"></div>
    <div id="g4MapPick" class="notice" hidden></div>
-   <h3>${G4.t('عملاء بدون موقع')}</h3><div class="tablewrap" style="max-height:260px"><table><tbody id="g4MapNoLoc"></tbody></table></div>
-   <h3>${G4.t('التغطية حسب المنطقة')}</h3><div class="tablewrap"><table><thead><tr><th>${G4.t('المنطقة')}</th><th>${G4.t('العملاء')}</th><th>${G4.t('بموقع')}</th><th>${G4.t('تمت زيارتهم هذا الشهر')}</th></tr></thead><tbody>${Object.entries(cov.byRegion).map(([r,v])=>`<tr><td>${esc(G4.regionName(r))}</td><td>${v.total}</td><td>${v.located}</td><td>${v.visited}</td></tr>`).join('')}</tbody></table></div>
-   <p class="g4-muted">${G4.t('أعلى كثافة عملاء')}: ${cov.dense.map(([k,n])=>esc(k)+' ('+n+')').join(' · ')||'—'}. ${G4.t('لا يوجد تتبع مستمر للمناديب: الموقع يُقرأ فقط عند الضغط على زر.')}</p></div>`;
+   <h3>${T('عملاء بدون موقع صالح')} <small id="g4MapNoLocN" class="g4-muted"></small></h3><div class="tablewrap" style="max-height:360px"><table><thead><tr><th>${T('الكود')}</th><th>${T('العميل')}</th><th>${T('المندوب')}</th><th>${T('حالة الإحداثي')}</th><th></th></tr></thead><tbody id="g4MapNoLoc"></tbody></table></div>
+   <h3>${T('التغطية: القطاع ← المنطقة ← المندوب')}</h3><div class="tablewrap"><table id="g4MapDrill"><thead><tr><th></th><th>${T('العملاء')}</th><th>${T('موقع صالح')}</th><th>${T('بدون موقع')}</th><th>${T('إحداثيات غير صالحة')}</th><th>${T('مرشّح بانتظار التحقق')}</th><th>${T('تمت زيارتهم هذا الشهر')}</th></tr></thead><tbody>${drill}</tbody></table></div>
+   <p class="g4-muted">${T('أعلى كثافة عملاء')}: ${cov.dense.map(([k,n])=>esc(k)+' ('+n+')').join(' · ')||'—'}. ${T('لا يوجد تتبع مستمر للمناديب: الموقع يُقرأ فقط عند الضغط على زر.')} ${T('الإحداثي المرشّح من الملف لا يظهر على الخريطة قبل أن يعتمده شخص.')}</p></div>`;
   G4.$('g4MapBy').value=s.markerBy;
-  const draw=()=>drawMarkers();['g4MapQ','g4MapRep','g4MapReg','g4MapSt','g4MapBy'].forEach(id=>G4.$(id)[id==='g4MapQ'?'oninput':'onchange']=draw);
-  try{L=await loadLeaflet()}catch(e){G4.$('g4MapBox').innerHTML=`<div class="notice">${esc(e.message)}</div>`;drawNoLoc();return}
+  [['g4MapSec','sec'],['g4MapRep','rep'],['g4MapReg','reg'],['g4MapSt','st'],['g4MapGeo','geo']].forEach(([id,k])=>{G4.$(id).value=f[k]||''});
+  const read=()=>{f.q=G4.$('g4MapQ').value;f.sec=G4.$('g4MapSec').value;f.rep=G4.$('g4MapRep').value;f.reg=G4.$('g4MapReg').value;f.st=G4.$('g4MapSt').value;f.geo=G4.$('g4MapGeo').value};
+  const draw=()=>{read();drawMarkers()};['g4MapQ','g4MapSec','g4MapRep','g4MapReg','g4MapSt','g4MapGeo','g4MapBy'].forEach(id=>G4.$(id)[id==='g4MapQ'?'oninput':'onchange']=draw);
+  el.querySelectorAll('[data-drill-sec]').forEach(b=>b.onclick=()=>{f.sec=b.dataset.drillSec||'';f.reg=b.dataset.drillReg||'';f.rep=b.dataset.drillRep||'';
+    [['g4MapSec','sec'],['g4MapRep','rep'],['g4MapReg','reg']].forEach(([id,k])=>{G4.$(id).value=f[k]});drawMarkers();G4.$('g4MapNoLoc').scrollIntoView&&G4.$('g4MapNoLoc').scrollIntoView({block:'nearest'})});
+  drawNoLoc();
+  try{L=await loadLeaflet()}catch(e){G4.$('g4MapBox').innerHTML=`<div class="notice">${esc(e.message)}</div>`;return}
+  if(!G4.$('g4MapBox'))return;
   map=L.map('g4MapBox').setView([24.7136,46.6753],10);
   L.tileLayer(s.tileUrl,{attribution:s.tileAttribution,maxZoom:19}).addTo(map);
   layer=L.layerGroup().addTo(map);
   map.on('click',e=>{if(!pick)return;const code=pick;pick=null;G4.$('g4MapPick').hidden=true;M.submit(code,{lat:+e.latlng.lat.toFixed(6),lng:+e.latlng.lng.toFixed(6),accuracy:null,source:'map'});renderMap()});
-  draw();
+  drawMarkers();
 }
 function filtered(){
-  const q=(G4.$('g4MapQ')?.value||'').trim().toLowerCase(),rp=G4.$('g4MapRep')?.value,rg=G4.$('g4MapReg')?.value,st=G4.$('g4MapSt')?.value;
-  return (db.customers||[]).filter(c=>G4.visible(G4.custScope(c))&&(!rp||String(c.repCode)===rp)&&(!rg||(c.regionId||'UNASSIGNED')===rg)&&(!st||(c.status||'نشط')===st)&&(!q||searchHas(c.name+' '+c.code,q)));
+  const f=F(),q=(f.q||'').trim().toLowerCase();
+  return (db.customers||[]).filter(c=>G4.visible(G4.custScope(c))&&(!f.rep||String(c.repCode)===f.rep)&&(!f.reg||(c.regionId||'UNASSIGNED')===f.reg)&&(!f.sec||secOf(c)===f.sec)
+    &&(!f.st||stOf(c)===f.st)&&(!f.geo||M.geoState(c)===f.geo)&&(!q||searchHas(c.name+' '+c.code,q)));
 }
+M.filtered=filtered;M.filters=()=>F();   // the map's current filters (q, sec, rep, reg, st, geo)
 function drawMarkers(){
   drawNoLoc();if(!map||!layer)return;layer.clearLayers();
   const s=G4.settings(),by=G4.$('g4MapBy').value,pts=[];
-  filtered().filter(c=>c.geo&&Number.isFinite(c.geo.lat)).forEach(c=>{
-    const col=colorOf(c,by,s);pts.push([c.geo.lat,c.geo.lng]);
-    L.circleMarker([c.geo.lat,c.geo.lng],{radius:7,color:'#fff',weight:2,fillColor:col,fillOpacity:.95}).addTo(layer)
+  filtered().filter(c=>M.geoState(c)==='known').forEach(c=>{
+    const col=colorOf(c,by,s),la=Number(c.geo.lat),ln=Number(c.geo.lng);pts.push([la,ln]);
+    L.circleMarker([la,ln],{radius:7,color:'#fff',weight:2,fillColor:col,fillOpacity:.95}).addTo(layer)
      .bindPopup(`<b>${esc(c.name)}</b><br>${esc(c.code)}<br>${esc(G4.rep(c.repCode)?.name||c.repCode)} · ${esc(G4.regionName(c.regionId||'UNASSIGNED'))}<br>${G4.t('المصدر')}: ${esc(G4.t(c.geo.source))}<br><button class="btn" onclick="G4.map.openCustomer('${esc(c.code)}')">${G4.t('فتح ملف العميل')}</button>`);
   });
   if(pts.length)map.fitBounds(pts,{maxZoom:14,padding:[20,20]});
 }
+// a candidate read from a file becomes the customer's location only by a person's explicit action (same path as any
+// location entry: direct when allowed, otherwise a location request for approval), and the decision is audited
+M.acceptCandidate=code=>{const c=C(code);if(!c||!c.geoCandidate||c.geoCandidate.status!=='pending')return false;const g=c.geoCandidate;
+  if(!M.validLL(g.lat,g.lng)){alert(G4.t('الإحداثي المرشّح غير صالح – أدخل الموقع يدويًا.'));return false}
+  if(!confirm(G4.t('اعتماد الإحداثي المرشّح كموقع العميل؟')+`\n${g.lat}, ${g.lng} · ${g.file||''} ${String(g.sheet||'').trim()}${g.row?':'+g.row:''}`))return false;
+  M.submit(code,{lat:+g.lat,lng:+g.lng,accuracy:null,source:'file-candidate'});
+  const now=C(code);
+  if(now&&now.geo&&Number(now.geo.lat)===Number(g.lat)&&Number(now.geo.lng)===Number(g.lng)){
+    now.geoCandidate=Object.assign({},g,{status:'accepted',acceptedBy:G4.email(),acceptedAt:G4.now()});
+    G4.audit('accept','geo-candidate',code,{lat:g.lat,lng:g.lng,importId:g.importId||null,file:g.file||null});G4.save('geo-candidate')}
+  if(G4.currentPage&&G4.currentPage()==='g4map')renderMap();return true};
 function drawNoLoc(){
-  const box=G4.$('g4MapNoLoc');if(!box)return;const list=filtered().filter(c=>!c.geo).slice(0,100);
-  box.innerHTML=list.map(c=>`<tr><td>${esc(c.code)}</td><td>${esc(c.name)}</td><td>${esc(repLabel(c.repCode,c.rep))}</td><td>${G4.can('locations','add',G4.custScope(c))?`<button class="btn alt" data-here="${esc(c.code)}">${G4.t('موقعي الحالي')}</button> <button class="btn alt" data-pick="${esc(c.code)}">${G4.t('تحديد على الخريطة')}</button> <button class="btn alt" data-type="${esc(c.code)}">${G4.t('إدخال يدوي')}</button>`:''}</td></tr>`).join('')||`<tr><td>${G4.t('كل العملاء لديهم موقع.')}</td></tr>`;
+  const box=G4.$('g4MapNoLoc');if(!box)return;const list=filtered().filter(c=>!c.archived&&M.geoState(c)!=='known');   // GEN 4.5 (P6): the whole list
+  const cnt={missing:0,invalid:0,pending:0};list.forEach(c=>cnt[M.geoState(c)]++);
+  const N=G4.$('g4MapNoLocN');if(N)N.innerHTML=`${list.length} · ${['missing','invalid','pending'].map(k=>`<span data-geo-n="${k}">${G4.t(M.GEO[k])}: ${cnt[k]}</span>`).join(' · ')}`;
+  box.innerHTML=list.map(c=>{const st=M.geoState(c),can=G4.can('locations','add',G4.custScope(c));
+    const info=st==='invalid'?`${esc(String(c.geo.lat))}, ${esc(String(c.geo.lng))}`:st==='pending'?`${esc(c.geoCandidate.lat)}, ${esc(c.geoCandidate.lng)} · ${esc(String(c.geoCandidate.sheet||c.geoCandidate.file||'').trim())}${c.geoCandidate.row?':'+esc(c.geoCandidate.row):''}`:'';
+    return `<tr data-noloc="${esc(c.code)}" data-geo="${st}"><td><button class="g4-link" data-open="${esc(c.code)}">${esc(c.code)}</button></td><td>${esc(c.name)}</td><td>${esc(repLabel(c.repCode,c.rep))}</td><td>${G4.t(M.GEO[st])}${info?`<div class="g4-muted">${info}</div>`:''}</td><td>${can?`${st==='pending'?`<button class="btn" data-cand="${esc(c.code)}">${G4.t('اعتماد الإحداثي المرشّح')}</button> `:''}<button class="btn alt" data-here="${esc(c.code)}">${G4.t('موقعي الحالي')}</button> <button class="btn alt" data-pick="${esc(c.code)}">${G4.t('تحديد على الخريطة')}</button> <button class="btn alt" data-type="${esc(c.code)}">${G4.t('إدخال يدوي')}</button>`:''}</td></tr>`}).join('')||`<tr><td colspan="5">${G4.t('كل العملاء لديهم موقع.')}</td></tr>`;
+  box.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>M.openCustomer(b.dataset.open));
+  box.querySelectorAll('[data-cand]').forEach(b=>b.onclick=()=>M.acceptCandidate(b.dataset.cand));
   box.querySelectorAll('[data-here]').forEach(b=>b.onclick=async()=>{const cap=await M.capture();if(cap.error)return G4.toast(G4.t(M.STATUS[cap.error]),'bad');M.submit(b.dataset.here,{...cap,source:'device'});renderMap()});
   box.querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>{pick=b.dataset.pick;const n=G4.$('g4MapPick');n.hidden=false;n.textContent=G4.t('اضغط على الخريطة لتحديد موقع')+' '+(C(pick)?.name||pick);G4.$('g4MapBox').scrollIntoView({behavior:'smooth'})});
   box.querySelectorAll('[data-type]').forEach(b=>b.onclick=()=>{const v=prompt(G4.t('اكتب الإحداثيات: خط العرض, خط الطول (مثال 24.7136, 46.6753) أو الصق رابط خرائط Google'));if(!v)return;const m=v.match(/(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/);if(!m)return alert(G4.t('لم أتعرف على الإحداثيات.'));M.submit(b.dataset.type,{lat:+m[1],lng:+m[2],accuracy:null,source:'manual'});renderMap()});
@@ -8742,6 +9222,7 @@ function settingsTab(el){
    <div><label>${G4.t('لون العلامة حسب')}</label><select id="g4SetBy"><option value="status">${G4.t('الحالة')}</option><option value="rep">${G4.t('المندوب')}</option><option value="region">${G4.t('المنطقة')}</option></select></div>
    <div style="grid-column:1/-1"><label>${G4.t('رابط طبقة الخريطة (Tiles)')}</label><input id="g4SetTile" value="${esc(s.tileUrl)}" dir="ltr"></div>
    <div style="grid-column:1/-1"><label>${G4.t('حقوق الخريطة')}</label><input id="g4SetAttr" value="${esc(s.tileAttribution)}" dir="ltr"></div>
+   <div style="grid-column:1/-1" class="notice" id="g4SetApproved">${G4.t('المناديب المعتمدون')}: ${esc((G4.APPROVED_REPS||[]).join('، '))} – ${G4.t('صف عميل لمندوب غير معتمد يُرفض ويذهب للاستثناءات (block). تغيير القائمة يحتاج قرار عمل معتمد ولا يتم من الإعدادات.')}</div>
    ${can?`<div><button class="btn">${G4.t('حفظ الإعدادات')}</button></div>`:''}</form>
    <p class="g4-muted">${G4.t('للاستخدام التشغيلي الواسع يُفضّل مزود خرائط تجاري (مثل Mapbox) برابط يحتوي مفتاحك.')}</p>`;
   G4.$('g4SetBy').value=s.markerBy;
@@ -9437,7 +9918,7 @@ function moduleFigures(rep,cmx){
   // collections module (statement balance and net after collections)
   if(O().statementTotal){f.collections=O().statementTotal(rep||undefined);f.collectionsNet=O().netBalance(rep||undefined)}
   // dashboards (company-wide only; a representative's dashboard is their own figure)
-  if(!rep&&typeof drawDashboard==='function'&&G4.$('kpis')){drawDashboard();f.dashboard=kpi('#kpis .card','المديونيات');f.dashboardNet=kpi('#g4Dash .g4-kpi','الرصيد الحالي')}
+  if(!rep&&typeof drawDashboard==='function'&&G4.$('kpis')){drawDashboard();/* HF 2026-12-06: dashboard card renamed in 2b8245a */f.dashboard=kpi('#kpis .card','إجمالي المديونيات');if(isNaN(f.dashboard))f.dashboard=kpi('#kpis .card','المديونيات');f.dashboardNet=kpi('#g4Dash .g4-kpi','الرصيد الحالي')}
   return f;
 }
 // sales movement against the official sales of the month (gross) and the dashboard (net of returns)
@@ -9588,7 +10069,7 @@ const GROUPS=[
   {id:'vis',   tier:'primary',   ar:'الزيارات',                short:'الزيارات',   pages:['g4visits','visits']},
   {id:'ar',    tier:'primary',   ar:'المديونيات والاستهداف',    short:'المديونيات', pages:['g4ar','debts']},
   // Secondary — management, performance & data governance
-  {id:'rpt',   tier:'secondary', ar:'التقارير والتحليلات',      short:'التقارير',   pages:['g4reports','reports','g4custan','engineering']},
+  {id:'rpt',   tier:'secondary', ar:'التقارير والتحليلات',      short:'التقارير',   pages:['g4reports','g4kpi','reports','g4custan','engineering']},   /* GEN 4.5 (P5): KPI registry */
   {id:'team',  tier:'secondary', ar:'المناديب والأهداف',        short:'المناديب',   pages:['g4targets','g4org','g4score']},
   {id:'dc',    tier:'secondary', ar:'البيانات والاعتماد',       short:'البيانات',   pages:['g4dc','approvals']},
   // System — visually separated administration & backups
@@ -9602,7 +10083,7 @@ const SUB_LABELS={
   g4ops:'التحصيلات والمهام',g4colgrid:'سجل التحصيل الشهري',g4ledger:'كشف حساب العميل',
   g4visits:'سجل الزيارات',visits:'خطة الزيارات اليومية',
   g4ar:'المديونيات والاستهداف',debts:'الفواتير المفتوحة',
-  g4reports:'مركز التقارير',reports:'تحليل النمو والأداء',g4custan:'تصنيف العملاء',engineering:'تقرير التطوير',
+  g4reports:'مركز التقارير',g4kpi:'سجل المؤشرات',reports:'تحليل النمو والأداء',g4custan:'تصنيف العملاء',engineering:'تقرير التطوير',
   g4targets:'الأهداف',g4org:'المناديب والمناطق',g4score:'تقييم الأداء',
   g4dc:'مركز البيانات والاستيراد',approvals:'مركز الاعتماد',
   backup:'النسخ الاحتياطي',sync:'المزامنة والأجهزة',
@@ -10233,6 +10714,401 @@ G4.dict&&G4.dict(Object.fromEntries(Object.entries({
   "الإحداثيات (مثال 24.7136, 46.6753) أو رابط خرائط Google":"Coordinates (e.g. 24.7136, 46.6753) or Google Maps link",
   "الزيارة سجل مستقل ولا تُستنتج من وجود فاتورة أو تحصيل. الفواتير والتحصيلات في نفس اليوم تُربط بالزيارة تلقائيًا ويمكن تعديل الربط مباشرة داخل الصف.":"A visit is an independent record. Same-day invoices and collections link automatically and can be edited inline."
 }).filter(([k])=>!(G4.DICT&&k in G4.DICT))));
+</script>
+<script type="text/x-marami-deferred">
+// ===== MARAMI GEN 4.5 (P1) – visit plan on the customer card, approved reps, assignment health checks =====
+// GEN 4 wrappers only: the GEN 3 functions (openC, saveFields …) are not changed. Display + the manual visit-day editor (D5).
+(function(){
+'use strict';
+const V=G4.visit;if(!V)return;
+const esc=G4.esc,T=s=>G4.t(s);
+G4.dict&&G4.dict({'خطة الزيارة':'Visit plan','أيام الزيارة':'Visit days','يدوي':'Manual','من الملف':'From the file','غير محدد':'Not set','لا يوم':'No day','فاضي':'empty',
+  'السبت':'Saturday','الأحد':'Sunday','الاثنين':'Monday','الثلاثاء':'Tuesday','الأربعاء':'Wednesday','الخميس':'Thursday','الجمعة':'Friday',
+  'التعديل اليدوي له الأولوية على أيام الملف':'The manual plan takes precedence over the file','أيام الملف (لا تُطبق الآن)':'File days (not applied now)',
+  'حفظ أيام الزيارة':'Save visit days','رجوع لأيام الملف':'Back to the file days','عرض فقط':'View only','التكرار':'Frequency','أسبوع البداية':'Start week',
+  'ملاحظة أيام الزيارة (النص القديم)':'Visit days note (old text)','تم حفظ أيام الزيارة':'Visit days saved','تم الرجوع لأيام الملف':'Back to the file days',
+  'مؤشرات من ملف العملاء (لا تغيّر الحالة)':'Indicators from the customer file (do not change the status)','أعمدة غير مصنفة من الملف':'Unclassified file columns',
+  'إحداثيات من الملف بانتظار التحقق':'Coordinates from the file awaiting verification','مندوب غير معتمد':'Unapproved representative','عملاء في القاعدة وليسوا في هذا الملف':'Customers in the database that are not in this file','عرض فقط: لا يتغير لهم شيء ولا يُوقفون':'Display only: nothing changes for them and they are not deactivated','حسب المندوب':'By representative','معروض أول 300':'First 300 shown','إضافة مندوب خارج القائمة المعتمدة تحتاج قرار عمل معتمد.':'Adding a representative outside the approved list needs an approved business decision.',
+  'المناديب المعتمدون':'Approved representatives','مناديب غير معتمدين في البيانات':'Unapproved representatives in the data','إسنادات عملاء غير موجودين':'Assignments of missing customers',
+  'عملاء لهم أكثر من إسناد مفتوح':'Customers with more than one open assignment','عرض فقط – لا يُحذف شيء تلقائيًا':'Display only – nothing is removed automatically',
+  'الصف لا يُستورد ولا يُنقل لمندوب آخر (استثناء للمراجعة)':'the row is not imported and not moved to another rep (exception to review)',
+  'بانتظار قرار المصدر':'Waiting for a source decision','اختلاف بين أوراق الملف بانتظار قرار':'Difference between the sheets waiting for a decision',
+  'مقارنة أوراق الملف':'Workbook sheets comparison','القائمة الكاملة':'Full list','ورقة مندوب':'Rep sheet','قائمة حالة (مؤشر)':'Status list (indicator)',
+  'بنية غير معروفة – لم تُقرأ':'Unknown structure – not read','فارغة':'Empty','اختلافات':'Differences','بانتظار قرار':'Waiting for a decision',
+  'قيمة يدوية':'Manual value','إبقاء القيمة المخزنة':'Keep the stored value','لاحقًا (مراجعة)':'Later (review)','القيمة المخزنة':'Stored value','القرار':'Decision',
+  'تطبيق على كل الاختلافات المطابقة':'Apply to every matching difference','إلغاء كل القرارات':'Clear all decisions','كل الحقول المؤثرة':'All critical fields','كل الحقول':'All fields',
+  'أيام زيارة يدوية مختلفة عن الملف':'Manual visit days that differ from the file','تطبيق أيام الملف':'Apply the file days','اليدوي':'Manual','الملف':'File',
+  'المنطقة':'Region','لا تتغير':'unchanged','تغيير مندوب العميل':'Customer rep change','يُسجَّل كنقل للعميل من اليوم':'recorded as a transfer from today'});
+
+// ---------------------------------------------------------------- manual visit plan (D4/D5) – audited
+V.saveManual=(code,plan)=>{const c=G4.customer(code);if(!c)return false;
+  if(!V.canEdit(c)){alert(T('لا تملك صلاحية تعديل أيام الزيارة لهذا العميل.'));return false}
+  const days={};V.DAYS.forEach(d=>days[d]=plan.days.includes(d)?1:0);
+  const n=v=>{const x=Number(v);return v===''||v==null||!Number.isFinite(x)?null:x};
+  const before=c.visitPlanManual?JSON.parse(JSON.stringify(c.visitPlanManual)):null;
+  if(before){const h=c.visitPlanHistory=Array.isArray(c.visitPlanHistory)?c.visitPlanHistory:[];h.push({...before,endedAt:G4.now(),endedBy:G4.email(),reason:'manual-edit'});if(h.length>20)c.visitPlanHistory=h.slice(-20)}
+  c.visitPlanManual={days,frequency:n(plan.frequency),startWeek:n(plan.startWeek),at:G4.now(),by:G4.email()};
+  G4.audit('visit-plan-manual','customer',c.code,{before,after:c.visitPlanManual});G4.save('visit-plan');return true};
+V.clearManual=code=>{const c=G4.customer(code);if(!c||!c.visitPlanManual)return false;
+  if(!V.canEdit(c)){alert(T('لا تملك صلاحية تعديل أيام الزيارة لهذا العميل.'));return false}
+  const before=JSON.parse(JSON.stringify(c.visitPlanManual));const h=c.visitPlanHistory=Array.isArray(c.visitPlanHistory)?c.visitPlanHistory:[];
+  h.push({...before,endedAt:G4.now(),endedBy:G4.email(),reason:'back-to-file'});if(h.length>20)c.visitPlanHistory=h.slice(-20);
+  delete c.visitPlanManual;G4.audit('visit-plan-manual-cleared','customer',c.code,{before});G4.save('visit-plan');return true};
+
+// the visit-plan block of the customer card (after the GEN 3 form grid) + the header tag shows the plan in force
+V.cardHtml=c=>{const e=V.effective(c),can=V.canEdit(c),imp=c.visitPlan,man=c.visitPlanManual;
+  const chips=days=>V.DAYS.map(d=>`<span class="tag" data-vday="${d}" style="${days&&days[d]===1?'background:#16834b;color:#fff':days&&days[d]==null?'opacity:.55;border-style:dashed':'opacity:.7'}">${esc(T(V.AR[d]))}</span>`).join(' ');
+  const src=!e?T('غير محدد'):e.from==='manual'?`${T('يدوي')} · ${esc(man.by||'')} · ${esc(String(man.at||'').slice(0,10))}`
+    :`${T('من الملف')} · ${esc(imp.file||'')}${imp.src?' · '+esc(imp.src):''} · ${esc(String(imp.at||'').slice(0,10))}`;
+  const freq=e?`${T('التكرار')}: ${e.frequency==null?'—':esc(e.frequency)} · ${T('أسبوع البداية')}: ${e.startWeek==null?'—':esc(e.startWeek)}`:'';
+  const diff=man&&imp&&V.sig(man.days)!==V.sig(imp.days)?`<div class="notice" id="g4VisitFileDays">${T('التعديل اليدوي له الأولوية على أيام الملف')} – ${T('أيام الملف (لا تُطبق الآن)')}: ${esc(V.label(imp.days))}</div>`:'';
+  const legacy=String(c.visitDays||'').trim()?`<div class="g4-muted">${T('ملاحظة أيام الزيارة (النص القديم)')}: ${esc(c.visitDays)}</div>`:'';
+  const ind=(c.sourceIndicators||[]).length?`<div class="notice" id="g4CustIndicators">${T('مؤشرات من ملف العملاء (لا تغيّر الحالة)')}: ${c.sourceIndicators.map(x=>esc(x.label+(x.value?' = '+x.value:'')+' ['+String(x.sheet||'').trim()+':'+x.row+'] '+(x.file||''))).join('، ')}</div>`:'';
+  const unc=(c.unclassifiedFields||[]).length?`<div class="g4-muted" id="g4CustUnclassified">${T('أعمدة غير مصنفة من الملف')}: ${c.unclassifiedFields.map(x=>esc(x.header+' = '+x.value)).join('، ')}</div>`:'';
+  const geo=c.geoCandidate&&c.geoCandidate.status==='pending'?`<div class="g4-muted" id="g4CustGeoCand">${T('إحداثيات من الملف بانتظار التحقق')}: ${esc(c.geoCandidate.lat)}, ${esc(c.geoCandidate.lng)} (${esc(String(c.geoCandidate.sheet||'').trim())}${c.geoCandidate.row?':'+esc(c.geoCandidate.row):''})</div>`:'';
+  const editor=can?`<div class="g4-actions" style="flex-wrap:wrap">${V.DAYS.map(d=>`<label style="margin-inline-end:8px"><input type="checkbox" data-vedit="${d}" ${e&&e.days[d]===1?'checked':''}> ${esc(T(V.AR[d]))}</label>`).join('')}
+     <label>${T('التكرار')} <input type="number" min="1" max="8" id="g4VisitFreq" style="width:70px" value="${e&&e.frequency!=null?esc(e.frequency):''}"></label>
+     <label>${T('أسبوع البداية')} <input type="number" min="1" max="8" id="g4VisitStart" style="width:70px" value="${e&&e.startWeek!=null?esc(e.startWeek):''}"></label>
+     <button type="button" class="btn" id="g4VisitSave">${T('حفظ أيام الزيارة')}</button>${man&&imp?`<button type="button" class="btn alt" id="g4VisitBack">${T('رجوع لأيام الملف')}</button>`:''}</div>`
+    :`<div class="g4-muted" id="g4VisitRO">${T('عرض فقط')}</div>`;
+  return `<div class="card" id="g4VisitPlan" style="margin:10px 0"><h3>${T('خطة الزيارة')}</h3><div id="g4VisitChips">${chips(e&&e.days)}</div>
+   <div class="g4-muted" id="g4VisitSrc">${src}${freq?' · '+freq:''}</div>${diff}${legacy}${editor}${ind}${unc}${geo}</div>`};
+V.renderCard=code=>{const c=G4.customer(code);const host=document.getElementById('t-basic');if(!c||!host)return;
+  const old=document.getElementById('g4VisitPlan');if(old)old.remove();
+  const grid=host.querySelector('.customer-form-grid');const box=document.createElement('div');box.innerHTML=V.cardHtml(c);const el=box.firstElementChild;
+  if(grid)grid.insertAdjacentElement('afterend',el);else host.prepend(el);
+  // the header tag shows the plan in force (the old free text stays in its own field)
+  const e=V.effective(c);if(e)document.querySelectorAll('#detail .customer-meta .tag').forEach(t=>{if(/^أيام الزيارة:|^Visit days:/.test(t.textContent.trim()))t.textContent=T('أيام الزيارة')+': '+V.label(e.days)});
+  // D1: the responsible-rep list of the card offers only approved reps (the current one stays visible)
+  const sel=document.getElementById('f-repCode');if(sel&&G4.isApprovedRep)[...sel.options].forEach(o=>{if(o.value&&o.value!==String(c.repCode)&&!G4.isApprovedRep(o.value))o.disabled=true});
+  const sv=document.getElementById('g4VisitSave');if(sv)sv.onclick=()=>{const days=[...el.querySelectorAll('[data-vedit]:checked')].map(x=>x.dataset.vedit);
+    if(V.saveManual(c.code,{days,frequency:document.getElementById('g4VisitFreq').value,startWeek:document.getElementById('g4VisitStart').value})){G4.toast(T('تم حفظ أيام الزيارة'),'ok');V.renderCard(c.code)}};
+  const bk=document.getElementById('g4VisitBack');if(bk)bk.onclick=()=>{if(!confirm(T('رجوع لأيام الملف')+'؟'))return;if(V.clearManual(c.code)){G4.toast(T('تم الرجوع لأيام الملف'),'ok');V.renderCard(c.code)}};
+};
+if(typeof window.openC==='function'){const baseOpenC=window.openC;
+  window.openC=function(code){const r=baseOpenC.apply(this,arguments);try{V.renderCard(code)}catch(e){G4.logError&&G4.logError(e,'visit-card')}return r}}
+// a plan changed on another device: redraw the block of the open card only (never the GEN 3 form fields)
+window.addEventListener('marami:remote',()=>setTimeout(()=>{try{if(typeof chosen!=='undefined'&&chosen&&document.getElementById('g4VisitPlan')&&!document.activeElement?.closest?.('#g4VisitPlan'))V.renderCard(chosen)}catch(e){}},50));
+
+// ---------------------------------------------------------------- Health: approved reps and assignments (display only)
+const H=G4.health;
+if(H&&typeof H.checks==='function'){const base=H.checks;H.checks=()=>{const out=base();
+  try{const add=(id,label,level,value,items,go)=>out.push({id,label,level,value,items:items||[],go});
+    const by={};(db.customers||[]).filter(c=>!c.archived&&c.repCode!=null&&String(c.repCode)!==''&&!G4.isApprovedRep(c.repCode)).forEach(c=>{const k=String(c.repCode);by[k]=(by[k]||0)+1});
+    const reps=(db.reps||[]).filter(r=>r.active!==false&&!G4.isApprovedRep(r.code)).map(r=>String(r.code));
+    const list=[...new Set([...reps,...Object.keys(by)])].sort().map(k=>`${k}: ${by[k]||0} ${T('عميل')}${reps.includes(k)?' · '+T('في قائمة المناديب'):''} – ${T('عرض فقط – لا يُحذف شيء تلقائيًا')}`);
+    add('unapprovedRep','مناديب غير معتمدين في البيانات',list.length?'warn':'ok',list.length,[`${T('المناديب المعتمدون')}: ${G4.APPROVED_REPS.join('، ')}`,...list],'g4org');
+    const codes=new Set((db.customers||[]).map(c=>String(c.code)));const asg=G4.arr('assignments');
+    const orphan=asg.filter(a=>!codes.has(String(a.customerCode)));const imp={};orphan.forEach(a=>{const k=a.importId||a.source||'—';imp[k]=(imp[k]||0)+1});
+    add('orphanAsg','إسنادات عملاء غير موجودين',orphan.length?'warn':'ok',orphan.length,[T('عرض فقط – لا يُحذف شيء تلقائيًا'),...Object.entries(imp).map(([k,n])=>`${k}: ${n}`)],'g4org');
+    const open={};asg.filter(a=>!a.to&&!a.superseded&&codes.has(String(a.customerCode))).forEach(a=>{open[a.customerCode]=(open[a.customerCode]||0)+1});
+    const multi=Object.entries(open).filter(([k,n])=>n>1);
+    add('multiAsg','عملاء لهم أكثر من إسناد مفتوح',multi.length?'warn':'ok',multi.length,multi.slice(0,200).map(([k,n])=>`${k} ×${n}`),'g4org');
+  }catch(e){G4.logError&&G4.logError(e,'health-p1')}
+  return out}}
+})();
+</script>
+<script type="text/x-marami-deferred">
+// ===== MARAMI GEN 4.5 (P2) – Excel data center: English texts + System Health «stuck import jobs» (display only) =====
+(function(){
+'use strict';
+const T=s=>G4.t(s);
+G4.dict&&G4.dict({'بصمة الملف':'File fingerprint','الأوراق':'Sheets','نفس الملف (نفس البصمة) استُورد أو أُرسل من قبل':'The same file (same fingerprint) was imported or submitted before',
+  'أؤكد أن إعادة استيراده مقصودة':'I confirm that importing it again is intended','أكّد أولًا أن إعادة استيراد نفس الملف مقصودة.':'First confirm that importing the same file again is intended.',
+  'قاعدة العملاء الحالية':'Current customer master','إصدار':'version','إصدار قاعدة العملاء':'Customer master version','لا يوجد إصدار معتمد بعد':'No completed version yet',
+  'نسخة الملف في الأرشيف':'File copy in the archive','محفوظة':'Saved','مرفوضة من قواعد الأمان (تحتاج موافقة نشر القواعد)':'Refused by the security rules (needs the rules deployment approval)',
+  'فشل الحفظ':'Save failed','جارٍ الحفظ…':'Saving…','تنزيل نسخة الملف':'Download the file copy','نسخة الملف تالفة':'The file copy is damaged',
+  'استئناف العملية':'Resume the job','العملية توقفت أثناء الحفظ أو التوزيع ويمكن استئنافها (الحفظ لا يكرر السجلات).':'The job stopped while saving or distributing and can be resumed (saving does not duplicate records).',
+  'استئناف هذه العملية الآن؟':'Resume this job now?','قيد التنفيذ على جهاز':'Running on device','حتى':'until',
+  'عمليات استيراد متوقفة':'Stopped import jobs','الملف أكبر من 10 ميجابايت':'The file is larger than 10 MB'});
+const H=G4.health;
+if(H&&typeof H.checks==='function'){const base=H.checks;H.checks=()=>{const out=base();
+  try{const now=Date.now(),dc=G4.dc;const run=(G4.engine&&G4.engine.running)||{};
+    const stuck=(dc&&dc.jobs?dc.jobs():[]).filter(j=>dc.canResume&&dc.canResume(j,now,run));
+    out.push({id:'stuckJobs',label:'عمليات استيراد متوقفة',level:stuck.length?'warn':'ok',value:stuck.length,
+      items:stuck.slice(0,50).map(j=>`${j.id} · ${j.type} · ${j.status}${j.lease?' · '+T('قيد التنفيذ على جهاز')+' '+j.lease.device+' '+T('حتى')+' '+String(j.lease.until).slice(0,16):''}`),go:'g4dc'})}
+  catch(e){G4.logError&&G4.logError(e,'health-p2')}
+  return out}}
+})();
+</script>
+<script type="text/x-marami-deferred">
+// ===== MARAMI GEN 4.5 (P3) – PDF statements: English texts of the stricter reading (amount format, statement date) =====
+(function(){
+'use strict';
+G4.dict&&G4.dict({'مبلغ بصيغة غير مفهومة في الملف (ليس رقمًا واضحًا) – راجع السطر':'Amount in a format that is not understood (not a clear number) – check the line',
+  'مبلغ بصيغة غير مفهومة':'Amount format not understood',
+  'تاريخ الكشف في الملف غير صالح أو بصيغة غير مفهومة':'The statement date in the file is not valid or its format is not understood',
+  'اختر التاريخ يدويًا':'choose the date manually',
+  'لم يُقرأ تاريخ الكشف من الملف – تأكد من التاريخ قبل المتابعة':'The statement date was not read from the file – check the date before you go on',
+  'اختر تاريخ الكشف':'Choose the statement date',
+  'مندوب العميل في القاعدة غير معتمد':'The customer\'s rep in the master is not approved',
+  'المديونية تُسجل للعميل والقرار للإدارة':'the debt is recorded for the customer; management decides'});
+})();
+</script>
+<script type="text/x-marami-deferred">
+// ===== MARAMI GEN 4.5 (P4) – data integrity: the same movement from two sources (file + entry in the app), display only =====
+// Sales, collections and returns reach MARAMI from accounting files (importId) AND from entries in the app (rep invoices,
+// receipts, returns). Which source is official is a business decision (Q4, Q5, Q7, Q8) – not taken here. These checks only
+// LIST possible doubles (same customer, same day, same amount, one from a file and one entered) and what each source
+// brought per month. Nothing is merged, hidden or deleted; the official figures (G4.salesFigures) are not changed.
+(function(){
+'use strict';
+const S=v=>String(v==null?'':v);const r2=x=>Math.round((Number(x)||0)*100)/100;
+const I=G4.integrity={};
+I.KINDS={
+  sales:{col:'sales',label:'مبيعات',doc:x=>x.invoice||x.invoiceNo||''},
+  collections:{col:'collections',label:'تحصيل',doc:x=>x.document||''},
+  returns:{col:'returns',label:'مرتجعات',doc:x=>x.document||''},
+};
+I.sourceOf=x=>x&&(x.importId||x.importedSales)?'file':'app';
+const counts=x=>G4.ledger&&G4.ledger.counts?G4.ledger.counts(x):!!x&&x.status!=='pending'&&x.status!=='rejected';
+const docKey=x=>{const d=S(x).trim();return d?(G4.ar&&G4.ar.norm?G4.ar.norm(d):d.toLowerCase()):''};
+// the records that count: not a reversal, not reversed, not cancelled, an approved / legacy status, an amount
+I.live=(kind,list)=>{const arr=list||G4.arr(I.KINDS[kind].col);const rev=new Set(arr.filter(x=>x&&x.reversalOf).map(x=>S(x.reversalOf)));
+  return arr.filter(x=>x&&!x.reversalOf&&!rev.has(S(x.id))&&!x.cancelled&&counts(x)&&Number.isFinite(Number(x.amount))&&Number(x.amount)!==0)};
+// possible doubles: same customer + day + amount, at least one from a file AND one entered in the app. When every record of
+// the group carries a document number and no number is shared, they are different documents (not listed).
+I.crossSource=(kind,o)=>{o=o||{};const K=I.KINDS[kind];const g=new Map();
+  I.live(kind,o.list).forEach(x=>{const d=S(x.date).slice(0,10);if(!d||o.month&&d.slice(0,7)!==o.month)return;
+    const k=S(x.customerCode)+'|'+d+'|'+r2(x.amount).toFixed(2);const e=g.get(k)||{file:[],app:[]};e[I.sourceOf(x)].push(x);g.set(k,e)});
+  const out=[];
+  g.forEach((e,k)=>{if(!e.file.length||!e.app.length)return;
+    const fd=new Set(e.file.map(x=>docKey(K.doc(x))).filter(Boolean)),ad=new Set(e.app.map(x=>docKey(K.doc(x))).filter(Boolean));
+    const shared=[...fd].some(d=>ad.has(d)),allNumbered=fd.size===e.file.length&&ad.size===e.app.length;
+    if(allNumbered&&!shared)return;
+    const [code,date,amount]=k.split('|');
+    out.push({kind,customerCode:code,date,amount:+amount,file:e.file.map(x=>S(x.id)),app:e.app.map(x=>S(x.id)),sameDocument:shared,pairs:Math.min(e.file.length,e.app.length)})});
+  return out.sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:a.customerCode<b.customerCode?-1:1)};
+I.all=o=>Object.keys(I.KINDS).flatMap(k=>I.crossSource(k,o));
+// what each source brought (records that count), per month or overall
+I.sources=month=>Object.fromEntries(Object.keys(I.KINDS).map(k=>{const r={file:{n:0,amount:0},app:{n:0,amount:0}};
+  I.live(k).forEach(x=>{if(month&&S(x.date).slice(0,7)!==month)return;const s=r[I.sourceOf(x)];s.n++;s.amount=r2(s.amount+Number(x.amount))});return [k,r]}));
+
+G4.dict&&G4.dict({'نفس الحركة من مصدرين محتملة (ملف + إدخال في التطبيق)':'Possibly the same movement from two sources (file + entry in the app)',
+  'مبيعات':'Sales','تحصيل':'Collections','مرتجعات':'Returns','ملف':'file','إدخال':'entry','نفس رقم المستند':'same document number',
+  'ما جلبه كل مصدر هذا الشهر':'What each source brought this month',
+  'عرض فقط: لا يُحذف ولا يُدمج شيء. المصدر الرسمي قرار عمل (Q4، Q5، Q7).':'Display only: nothing is deleted or merged. The official source is a business decision (Q4, Q5, Q7).'});
+
+const H=G4.health;
+if(H&&typeof H.checks==='function'){const base=H.checks;H.checks=()=>{const out=base();
+  try{const c=I.all(),T=G4.t,L=I.KINDS;
+    out.push({id:'crossSource',label:'نفس الحركة من مصدرين محتملة (ملف + إدخال في التطبيق)',level:c.length?'warn':'ok',value:c.length,
+      items:[T('عرض فقط: لا يُحذف ولا يُدمج شيء. المصدر الرسمي قرار عمل (Q4، Q5، Q7).'),...c.slice(0,200).map(x=>`${T(L[x.kind].label)} · ${x.customerCode} · ${x.date} · ${G4.fmt(x.amount)} · ${T('ملف')}: ${x.file.join(', ')} · ${T('إدخال')}: ${x.app.join(', ')}${x.sameDocument?' · '+T('نفس رقم المستند'):''}`)],go:'home'});
+    const m=G4.month?G4.month():'',src=I.sources(m);
+    out.push({id:'sourceMix',label:'ما جلبه كل مصدر هذا الشهر',level:'ok',value:m,
+      items:Object.entries(src).map(([k,r])=>`${T(L[k].label)}: ${T('ملف')} ${r.file.n} (${G4.fmt(r.file.amount)}) · ${T('إدخال')} ${r.app.n} (${G4.fmt(r.app.amount)})`),go:'home'})}
+  catch(e){G4.logError&&G4.logError(e,'health-p4')}
+  return out}}
+})();
+</script>
+<script type="text/x-marami-deferred">
+// ===== MARAMI GEN 4.5 (P5) – KPI registry: one written definition per indicator, a safe ratio, drill-down to the customers =====
+// Every indicator carries: id, name, formula, numerator, denominator, unit, period, filters, exclusions, source, status,
+// warnings – and each result carries the time it was computed and the lists behind both numbers.
+// «Customers without sales»: A (÷ all customers in scope) is computed from verified data (the official sales figures).
+// B (÷ ACTIVE customers) and C (÷ TARGETED customers) need business definitions (Q12, Q13): they are registered with
+// status «definition required» and show NO number – a number would be a guess.
+(function(){
+'use strict';
+const {esc}=G4;const S=v=>String(v==null?'':v);const T=s=>G4.t(s);
+// percentage n ÷ d × 100; null (not 0, not 100) when the denominator is 0, negative or not a number. Not rounded here.
+G4.ratioPercent=(n,d)=>{n=Number(n);d=Number(d);return Number.isFinite(n)&&Number.isFinite(d)&&d>0?n/d*100:null};
+const K=G4.kpi={defs:{}};
+K.FIELDS=['id','name','definition','formula','numerator','denominator','unit','period','filters','exclusions','source','drill','status'];   // GEN 4.5 (TR): + definition, drill
+K.define=d=>{K.FIELDS.forEach(f=>{if(d[f]==null)throw new Error('KPI '+d.id+': '+f+' missing')});K.defs[d.id]=d;return d};
+K.list=()=>Object.values(K.defs);
+// GEN 4.5 (TR): the KPI value of the contract – n ÷ d × 100 rounded to 2 decimals; null when the ratio is not defined
+K.pct=(n,d)=>G4.ratioPercent(n,d)==null?null:Math.round(Number(n)/Number(d)*10000)/100;
+const monthOf=f=>f.month||(G4.month?G4.month():'');
+// customers in the scope of a KPI: not archived, visible to this user, the filters (rep = the customer's CURRENT rep)
+K.customers=f=>(db.customers||[]).filter(c=>c&&!c.archived&&(!G4.visible||!G4.custScope||G4.visible(G4.custScope(c)))
+  &&(!f.rep||S(c.repCode)===S(f.rep))&&(!f.region||(c.regionId||'UNASSIGNED')===f.region)&&(!f.sector||(c.sectorId||'RYD')===f.sector));
+K.compute=(id,f)=>{const d=K.defs[id];if(!d)return null;f=Object.assign({},f||{});f.month=monthOf(f);
+  const base={id,name:d.name,definition:d.definition,drill:d.drill,status:d.status,unit:d.unit,period:f.month,filters:f,computedAt:G4.now(),warnings:[...(d.warnings||[])]};
+  if(d.status!=='verified')return {...base,value:null,numerator:null,denominator:null,num:[],den:[],warnings:[...base.warnings,T('تعريف عمل مطلوب')+' ('+d.blocker+')']};
+  const r=d.calc(f);
+  return {...base,value:K.pct(r.num.length,r.den.length),numerator:r.num.length,denominator:r.den.length,num:r.num,den:r.den,warnings:[...base.warnings,...(r.warnings||[])]}};
+K.computeAll=f=>K.list().map(d=>K.compute(d.id,f));
+
+const OSD=()=>typeof OFFICIAL_START_DATE!=='undefined'?OFFICIAL_START_DATE:'';
+const FILTERS=['الشهر','المندوب (الحالي للعميل)','المنطقة','القطاع','نطاق المستخدم'];
+K.define({id:'KPI-A',definition:'عميل بلا مبيعات = عميل في النطاق غير مؤرشف ليس له في الشهر فاتورة مبيعات معتمدة غير ملغاة بمبلغ موجب، من أي مندوب. المقام = كل عملاء النطاق غير المؤرشفين.',drill:'قطاع ← منطقة ← مندوب (الحالي للعميل) ← عميل ← فواتير الشهر في db.sales: المحتسبة (G4.salesFigures.buyerRecords) وغير المحتسبة بسببها',name:'عملاء بلا مبيعات – من كل العملاء',status:'verified',unit:'%',period:'شهر',filters:FILTERS,
+  formula:'عدد العملاء بلا مبيعات في الشهر ÷ عدد كل العملاء في النطاق × 100',
+  numerator:'عملاء النطاق غير المؤرشفين الذين ليس لهم في الشهر فاتورة مبيعات معتمدة غير ملغاة بمبلغ موجب (من أي مندوب)',
+  denominator:'كل عملاء النطاق غير المؤرشفين',
+  exclusions:['العملاء المؤرشفون','فواتير معلقة أو مرفوضة','الفواتير الملغاة','الأيام قبل بداية السجلات الرسمية'],
+  source:'db.customers + G4.salesFigures (buyerCodes) – نفس حساب المبيعات الرسمي',
+  warnings:['المرتجع لا يُخرج العميل من «اشترى»: فاتورة مرتجعة بالكامل تُعد شراء (Q4)'],
+  calc(f){const den=K.customers(f);const fig=G4.salesFigures({month:f.month,allScope:true});const buyers=new Set((fig.buyerCodes||[]).map(S));
+    const num=den.filter(c=>!buyers.has(S(c.code)));const w=[];
+    if(!den.length)w.push(T('لا يوجد عملاء في النطاق: النسبة غير معرّفة'));
+    if(OSD()&&f.month&&f.month<OSD().slice(0,7))w.push(T('الشهر قبل بداية السجلات الرسمية')+' ('+OSD()+')');
+    return {num:num.map(c=>S(c.code)),den:den.map(c=>S(c.code)),warnings:w}}});
+K.define({id:'KPI-B',definition:'غير معتمد – ينتظر تعريف «العميل النشط» (Q12)',drill:'غير متاح حتى يُعتمد التعريف',name:'عملاء بلا مبيعات – من العملاء النشطين',status:'definition-required',blocker:'Q12',unit:'%',period:'شهر',filters:FILTERS,
+  formula:'عدد العملاء النشطين بلا مبيعات في الشهر ÷ عدد العملاء النشطين × 100',
+  numerator:'العملاء النشطون بلا فاتورة معتمدة في الشهر',denominator:'العملاء النشطون – تعريف «نشط» غير معتمد (حالة العميل؟ ورقة not active؟ بيع خلال N شهر؟)',
+  exclusions:['العملاء المؤرشفون'],source:'غير محدد حتى يُعتمد التعريف',warnings:[]});
+K.define({id:'KPI-C',definition:'غير معتمد – ينتظر تعريف «العميل المستهدف» (Q13)',drill:'غير متاح حتى يُعتمد التعريف',name:'عملاء بلا مبيعات – من العملاء المستهدفين',status:'definition-required',blocker:'Q13',unit:'%',period:'شهر',filters:FILTERS,
+  formula:'عدد العملاء المستهدفين بلا مبيعات في الشهر ÷ عدد العملاء المستهدفين × 100',
+  numerator:'العملاء المستهدفون بلا فاتورة معتمدة في الشهر',denominator:'العملاء المستهدفون – تعريف «مستهدف» غير معتمد (دورة 30 يومًا؟ هدف عميل؟ أيام زيارة؟)',
+  exclusions:['العملاء المؤرشفون'],source:'غير محدد حتى يُعتمد التعريف',warnings:[]});
+// location coverage (used by the map): customers with a valid known location ÷ customers in scope
+K.define({id:'KPI-GEO',definition:'عميل بموقع صالح = عميل في النطاق غير مؤرشف إحداثياته المسجّلة صالحة. الإحداثي المرشّح من الملف قبل اعتماده وغير الصالح لا يُحسبان.',drill:'قطاع ← منطقة ← مندوب ← عميل ← سجل العميل (db.customers.geo) – نفس قائمة الخريطة',name:'تغطية المواقع – عملاء بموقع صالح',status:'verified',unit:'%',period:'الحالي',filters:['المندوب (الحالي للعميل)','المنطقة','القطاع','نطاق المستخدم'],
+  formula:'عدد العملاء بموقع صالح ÷ عدد كل العملاء في النطاق × 100',
+  numerator:'عملاء النطاق غير المؤرشفين بإحداثيات صالحة (ليس مرشّحًا ولا غير صالح)',denominator:'كل عملاء النطاق غير المؤرشفين',
+  exclusions:['العملاء المؤرشفون','الإحداثي المرشّح من الملف قبل اعتماده','الإحداثي غير الصالح'],source:'db.customers.geo',warnings:[],
+  calc(f){const den=K.customers(f);const ok=c=>G4.map&&G4.map.geoState?G4.map.geoState(c)==='known':!!(c.geo&&Number.isFinite(Number(c.geo.lat))&&Number.isFinite(Number(c.geo.lng)));
+    return {num:den.filter(ok).map(c=>S(c.code)),den:den.map(c=>S(c.code)),warnings:den.length?[]:[T('لا يوجد عملاء في النطاق: النسبة غير معرّفة')]}}});
+
+// ---------------------------------------------------------------- GEN 4.5 (TR): source records, sector → region → rep → customer, reconciliation
+// KPI A – the month's sales records of the customers in its scope: «counted» = the very records G4.salesFigures counts as a
+// purchase (buyerRecords); «not counted» = the other records of the month, with the reason. Returns are listed too (they never
+// remove a purchase – Q4). Nothing here changes a figure: it only shows where the figure comes from.
+const inMonthOf=(x,m)=>S(x&&x.date).slice(0,7)===m;
+const countsTx=x=>G4.ledger&&typeof G4.ledger.counts==='function'?G4.ledger.counts(x):(!!x&&x.status!=='pending'&&x.status!=='rejected');
+function salesSources(f,only){
+  const den=new Set(K.customers(f).map(c=>S(c.code)));const want=code=>den.has(S(code))&&(!only||only.has(S(code)));
+  const fig=G4.salesFigures({month:f.month,allScope:true});
+  const counted=(fig.buyerRecords||[]).filter(x=>want(x.customerCode));const cid=new Set(counted.map(x=>S(x.id)));
+  const all=Array.isArray(db.sales)?db.sales:[];const cancelled=new Set(all.filter(x=>x&&x.reversalOf&&countsTx(x)).map(x=>S(x.reversalOf)));const off=OSD();
+  const excluded=[];
+  all.forEach(x=>{if(!x||!inMonthOf(x,f.month)||!want(x.customerCode)||cid.has(S(x.id)))return;
+    const why=!countsTx(x)?(x.status==='pending'?'بانتظار الاعتماد':'مرفوضة'):x.reversalOf?'إلغاء فاتورة':cancelled.has(S(x.id))?'فاتورة ملغاة'
+      :(off&&S(x.date).slice(0,10)<off)?'قبل بداية السجلات الرسمية':!((Number(x.amount)||0)>0)?'مبلغ غير موجب':'غير محتسبة';
+    excluded.push({type:'invoice',rec:x,why})});
+  (Array.isArray(db.returns)?db.returns:[]).forEach(x=>{if(x&&inMonthOf(x,f.month)&&want(x.customerCode))excluded.push({type:'return',rec:x,why:'مرتجع – لا يغيّر «اشترى» (Q4)'})});
+  return {counted,excluded}}
+K.defs['KPI-A'].sourcesOf=salesSources;
+K.sources=(id,f,codes)=>{const d=K.defs[id];if(!d||d.status!=='verified'||typeof d.sourcesOf!=='function')return null;
+  f=Object.assign({},f||{});f.month=monthOf(f);return d.sourcesOf(f,codes==null?null:new Set([].concat(codes).map(S)))};
+// sector → region → rep: the customer's CURRENT scope (as the KPI filters); every level adds up to the KPI
+K.breakdown=r=>{if(!r||!Array.isArray(r.den))return [];const numS=new Set(r.num||[]);const lv={sector:new Map(),region:new Map(),rep:new Map()};
+  const add=(m,key,parent,code)=>{let g=m.get(key);if(!g){g={key,parent,num:[],den:[]};m.set(key,g)}g.den.push(code);if(numS.has(code))g.num.push(code)};
+  r.den.forEach(code=>{const c=(G4.customer&&G4.customer(code))||{};const sec=S(c.sectorId||'RYD'),reg=S(c.regionId||'UNASSIGNED'),rep=S(c.repCode||'');
+    add(lv.sector,sec,'',code);add(lv.region,sec+'|'+reg,sec,code);add(lv.rep,sec+'|'+reg+'|'+rep,sec+'|'+reg,code)});
+  const row=(level,g)=>({level,key:g.key,id:g.key.split('|').pop(),parent:g.parent,num:g.num,den:g.den,numerator:g.num.length,denominator:g.den.length,value:K.pct(g.num.length,g.den.length)});
+  const by=(a,b)=>a.key.localeCompare(b.key);const out=[];
+  [...lv.sector.values()].sort(by).forEach(s=>{out.push(row('sector',s));
+    [...lv.region.values()].filter(g=>g.parent===s.key).sort(by).forEach(g=>{out.push(row('region',g));
+      [...lv.rep.values()].filter(x=>x.parent===g.key).sort(by).forEach(x=>out.push(row('rep',x)))})});
+  return out};
+// the displayed numbers reconcile with their lists, with every level of the breakdown and (KPI A) with the source records
+K.reconcile=r=>{if(!r||r.status!=='verified'||!Array.isArray(r.num)||!Array.isArray(r.den))return null;const checks=[];
+  const chk=(id,ok,detail)=>checks.push({id,ok:!!ok,detail:S(detail)});const den=new Set(r.den),num=new Set(r.num);
+  chk('count',r.numerator===r.num.length&&r.denominator===r.den.length,r.numerator+'/'+r.num.length+' · '+r.denominator+'/'+r.den.length);
+  chk('unique',den.size===r.den.length&&num.size===r.num.length);
+  chk('subset',r.num.every(c=>den.has(c)));
+  chk('value',r.value===K.pct(r.num.length,r.den.length),r.value);
+  const b=K.breakdown(r);['sector','region','rep'].forEach(l=>{const rows=b.filter(x=>x.level===l);
+    chk('sum-'+l,rows.reduce((s,x)=>s+x.numerator,0)===r.num.length&&rows.reduce((s,x)=>s+x.denominator,0)===r.den.length)});
+  const src=K.sources(r.id,r.filters);
+  if(src){const buyers=new Set(src.counted.map(x=>S(x.customerCode)));const bad=r.den.filter(c=>num.has(c)===buyers.has(c));
+    chk('sources',!bad.length&&[...buyers].every(c=>den.has(c)),bad.slice(0,20).join(', '))}
+  return {ok:checks.every(c=>c.ok),checks}};
+
+// ---------------------------------------------------------------- the registry screen
+G4.page&&G4.page('g4kpi',{ar:'سجل المؤشرات',en:'KPI registry',perm:['reports','view'],after:'g4reports',render:renderKpi});
+const fmtV=r=>r.value==null?'—':(Math.round(r.value*10)/10).toFixed(1)+'%';
+// GEN 4.5 (TR): a customer list of a KPI that has source records opens each customer's original records
+function openSources(id,f,codes,title){const src=K.sources(id,f,codes);if(!src)return;
+  const total=G4.round2(src.counted.reduce((s,x)=>s+(Number(x.amount)||0),0));
+  const items=[...src.counted.map(x=>({type:'invoice',rec:x})),...src.excluded.map(e=>({type:e.type,rec:Object.assign({},e.rec,{status:'',result:e.why})}))];
+  G4.drill(title,items,{showTotal:false,note:T('محتسبة')+': '+src.counted.length+' ('+G4.fmt(total)+') · '+T('غير محتسبة')+': '+src.excluded.length})}
+function custList(title,codes,id,f){
+  const src=!!(id&&K.defs[id]&&typeof K.defs[id].sourcesOf==='function');
+  const rows=codes.map(code=>{const c=G4.customer?G4.customer(code):null;return `<tr><td>${esc(code)}</td><td>${esc(c?c.name:'')}</td><td>${esc(c?c.repCode:'')}</td><td>${esc(G4.regionName?G4.regionName(c&&c.regionId||'UNASSIGNED'):'')}</td>${src?`<td><button type="button" class="g4-link" data-kpi-cust="${esc(code)}">${T('السجلات')}</button></td>`:''}</tr>`}).join('');
+  G4.modal(title,`<p class="g4-muted">${codes.length} ${T('عميل')}</p><div class="tablewrap"><table data-kpi-list><thead><tr><th>${T('الكود')}</th><th>${T('العميل')}</th><th>${T('المندوب')}</th><th>${T('المنطقة')}</th>${src?`<th>${T('السجلات المصدر')}</th>`:''}</tr></thead><tbody>${rows||`<tr><td colspan="${src?5:4}">${T('لا توجد سجلات.')}</td></tr>`}</tbody></table></div>`,
+    body=>{if(src)body.querySelectorAll('[data-kpi-cust]').forEach(b=>b.onclick=()=>{const code=b.dataset.kpiCust;const c=G4.customer?G4.customer(code):null;
+      openSources(id,f,[code],id+' · '+(c?c.name:code)+' · '+S(f&&f.month||''))})})}
+const LV={sector:'القطاع',region:'المنطقة',rep:'المندوب'};
+const lvName=x=>x.level==='sector'?(G4.sectorName?G4.sectorName(x.id):x.id):x.level==='region'?(G4.regionName?G4.regionName(x.id):x.id)
+  :(x.id?(((G4.rep&&G4.rep(x.id))||{}).name||x.id)+' ('+x.id+')':T('بدون مندوب'));
+const recText=rc=>!rc?'—':rc.ok?'✓ '+T('مطابق')+': '+T('العدد = القائمة، وكل مستوى = الإجمالي، والسجلات المصدر = التصنيف')
+  :'✗ '+T('غير مطابق')+': '+rc.checks.filter(c=>!c.ok).map(c=>c.id+(c.detail?' ('+c.detail+')':'')).join(' · ');
+const recCell=r=>{const rc=K.reconcile(r);return !rc?'—':rc.ok?`<span class="tag ok" title="${esc(recText(rc))}">✓ ${T('مطابق')}</span>`
+  :`<span class="tag" style="background:#f8d7da" title="${esc(recText(rc))}">✗ ${esc(rc.checks.filter(c=>!c.ok).map(c=>c.id).join(', '))}</span>`};
+function openTree(id,st){const r=K.compute(id,st);const rows=K.breakdown(r);const rc=K.reconcile(r);const pad={sector:0,region:16,rep:32};
+  G4.modal(id+' · '+T('التفصيل')+' · '+S(r.period||''),`<p class="g4-muted">${T('قطاع ← منطقة ← مندوب ← عميل ← سجلات')} · ${T('المندوب الحالي للعميل، زي فلاتر المؤشر')}</p>
+   <div class="tablewrap"><table data-kpi-tree-table><thead><tr><th>${T('المستوى')}</th><th>${T('الاسم')}</th><th>${T('البسط')}</th><th>${T('المقام')}</th><th>${T('القيمة')}</th></tr></thead><tbody>${
+    rows.map((x,i)=>`<tr data-lvl="${x.level}" data-key="${esc(x.key)}"><td>${T(LV[x.level])}</td><td style="padding-inline-start:${pad[x.level]+6}px">${esc(lvName(x))}</td>
+     <td><button type="button" class="g4-link" data-tr-num="${i}">${x.numerator}</button></td><td><button type="button" class="g4-link" data-tr-den="${i}">${x.denominator}</button></td><td>${fmtV(x)}</td></tr>`).join('')||`<tr><td colspan="5">${T('لا توجد سجلات.')}</td></tr>`}</tbody>
+    <tfoot><tr><td colspan="2"><b>${T('الإجمالي')}</b></td><td data-tr-total-num>${r.numerator==null?'—':r.numerator}</td><td data-tr-total-den>${r.denominator==null?'—':r.denominator}</td><td>${fmtV(r)}</td></tr></tfoot></table></div>
+   <p class="g4-muted" data-tr-rec="${rc&&rc.ok?'ok':'bad'}">${esc(recText(rc))}</p>`,
+   body=>{body.querySelectorAll('[data-tr-num]').forEach(b=>b.onclick=()=>{const x=rows[+b.dataset.trNum];custList(id+' · '+lvName(x)+' · '+T('البسط'),x.num,id,r.filters)});
+     body.querySelectorAll('[data-tr-den]').forEach(b=>b.onclick=()=>{const x=rows[+b.dataset.trDen];custList(id+' · '+lvName(x)+' · '+T('المقام'),x.den,id,r.filters)})})}
+function renderKpi(el){
+  el=el||G4.pageBody('g4kpi');const st=renderKpi.f||(renderKpi.f={month:G4.month(),rep:'',region:'',sector:''});
+  const res=K.computeAll(st);
+  el.innerHTML=`<div class="card"><h2>${T('سجل المؤشرات')}</h2>
+   <p class="g4-muted">${T('كل مؤشر له تعريف مكتوب. المؤشر الذي يحتاج تعريف عمل لا يُعرض له رقم.')}</p>
+   <div class="g4-form"><div><label>${T('الشهر')}</label><input type="month" id="g4KpiMonth" value="${esc(st.month)}"></div>
+    <div><label>${T('المندوب')}</label><select id="g4KpiRep"><option value="">${T('الكل')}</option>${G4.repOptions?G4.repOptions(st.rep,true):''}</select></div>
+    <div><label>${T('المنطقة')}</label><select id="g4KpiReg"><option value="">${T('الكل')}</option>${(G4.regions?G4.regions(true):[]).map(r=>`<option value="${esc(r.id)}" ${r.id===st.region?'selected':''}>${esc(r.name)}</option>`).join('')}<option value="UNASSIGNED" ${st.region==='UNASSIGNED'?'selected':''}>UNASSIGNED</option></select></div>
+    <div><label>${T('القطاع')}</label><select id="g4KpiSec"><option value="">${T('الكل')}</option>${(G4.sectors?G4.sectors():[]).map(s=>`<option value="${esc(s.id)}" ${s.id===st.sector?'selected':''}>${esc(s.name||s.id)}</option>`).join('')}</select></div></div>
+   <div class="tablewrap"><table id="g4KpiTable"><thead><tr><th>${T('المؤشر')}</th><th>${T('الحالة')}</th><th>${T('القيمة')}</th><th>${T('البسط')}</th><th>${T('المقام')}</th><th>${T('الفترة')}</th><th>${T('وقت الحساب')}</th><th>${T('المطابقة')}</th></tr></thead><tbody>${
+    res.map(r=>{const d=K.defs[r.id];return `<tr data-kpi="${esc(r.id)}"><td><b>${esc(r.id)}</b> · ${esc(T(d.name))}
+      <details><summary>${T('التعريف')}</summary><div class="g4-muted">
+       <div><b>${T('الصيغة')}:</b> ${esc(T(d.formula))}</div><div><b>${T('البسط')}:</b> ${esc(T(d.numerator))}</div><div><b>${T('المقام')}:</b> ${esc(T(d.denominator))}</div>
+       <div><b>${T('الوحدة')}:</b> ${esc(d.unit)} · <b>${T('الفترة')}:</b> ${esc(T(d.period))}</div><div><b>${T('الفلاتر')}:</b> ${d.filters.map(x=>esc(T(x))).join('، ')}</div>
+       <div><b>${T('الاستثناءات')}:</b> ${d.exclusions.map(x=>esc(T(x))).join('، ')}</div><div><b>${T('المصدر')}:</b> ${esc(T(d.source))}</div></div></details>
+      ${r.warnings.length?`<div class="g4-muted" data-kpi-warn>⚠ ${r.warnings.map(w=>esc(T(w))).join(' · ')}</div>`:''}${r.status==='verified'?`<div style="margin-top:4px"><button type="button" class="g4-link" data-kpi-tree="${esc(r.id)}">${T('التفصيل')}: ${T('قطاع ← منطقة ← مندوب ← عميل ← سجلات')}</button>${typeof d.sourcesOf==='function'?` · <button type="button" class="g4-link" data-kpi-src="${esc(r.id)}">${T('السجلات المصدر')}</button>`:''}</div>`:''}</td>
+      <td>${r.status==='verified'?`<span class="tag ok">${T('متحقق')}</span>`:`<span class="tag" style="background:#fff3cd">${T('تعريف عمل مطلوب')} (${esc(d.blocker)})</span>`}</td>
+      <td data-kpi-value>${fmtV(r)}</td>
+      <td>${r.numerator==null?'—':`<button class="g4-link" data-kpi-num="${esc(r.id)}">${r.numerator}</button>`}</td>
+      <td>${r.denominator==null?'—':`<button class="g4-link" data-kpi-den="${esc(r.id)}">${r.denominator}</button>`}</td>
+      <td>${esc(r.period||'')}</td><td>${esc(String(r.computedAt).slice(0,16).replace('T',' '))}</td><td data-kpi-rec="${esc(r.id)}">${recCell(r)}</td></tr>`}).join('')}</tbody></table></div></div>`;
+  const upd=()=>{st.month=G4.$('g4KpiMonth').value||G4.month();st.rep=G4.$('g4KpiRep').value;st.region=G4.$('g4KpiReg').value;st.sector=G4.$('g4KpiSec').value;renderKpi(el)};
+  ['g4KpiMonth','g4KpiRep','g4KpiReg','g4KpiSec'].forEach(id=>G4.$(id).onchange=upd);
+  el.querySelectorAll('[data-kpi-num]').forEach(b=>b.onclick=()=>{const r=res.find(x=>x.id===b.dataset.kpiNum);custList(r.id+' · '+T('البسط'),r.num,r.id,r.filters)});
+  el.querySelectorAll('[data-kpi-den]').forEach(b=>b.onclick=()=>{const r=res.find(x=>x.id===b.dataset.kpiDen);custList(r.id+' · '+T('المقام'),r.den,r.id,r.filters)});
+  el.querySelectorAll('[data-kpi-tree]').forEach(b=>b.onclick=()=>openTree(b.dataset.kpiTree,st));   // GEN 4.5 (TR)
+  el.querySelectorAll('[data-kpi-src]').forEach(b=>b.onclick=()=>{const r=res.find(x=>x.id===b.dataset.kpiSrc);openSources(r.id,r.filters,null,r.id+' · '+T('السجلات المصدر')+' · '+S(r.period))});
+}
+K.render=renderKpi;
+G4.dict&&G4.dict({'التفصيل':'Breakdown','قطاع ← منطقة ← مندوب ← عميل ← سجلات':'Sector → region → rep → customer → records','السجلات المصدر':'Source records','المطابقة':'Reconciliation','مطابق':'Reconciled','غير مطابق':'Not reconciled','محتسبة':'Counted','غير محتسبة':'Not counted','فاتورة ملغاة':'Cancelled invoice','مبلغ غير موجب':'Amount not positive','قبل بداية السجلات الرسمية':'Before the official records start','مرتجع – لا يغيّر «اشترى» (Q4)':'Return – does not change «bought» (Q4)','المستوى':'Level','المندوب الحالي للعميل، زي فلاتر المؤشر':'The customer\'s current rep, as in the KPI filters','العدد = القائمة، وكل مستوى = الإجمالي، والسجلات المصدر = التصنيف':'Count = list, every level = total, source records = classification','عميل بلا مبيعات = عميل في النطاق غير مؤرشف ليس له في الشهر فاتورة مبيعات معتمدة غير ملغاة بمبلغ موجب، من أي مندوب. المقام = كل عملاء النطاق غير المؤرشفين.':'A customer without sales = a customer in scope, not archived, with no approved, not cancelled, positive sales invoice in the month from any rep. Denominator = all customers in scope, not archived.','قطاع ← منطقة ← مندوب (الحالي للعميل) ← عميل ← فواتير الشهر في db.sales: المحتسبة (G4.salesFigures.buyerRecords) وغير المحتسبة بسببها':'Sector → region → rep (customer\'s current) → customer → the month\'s invoices in db.sales: counted (G4.salesFigures.buyerRecords) and not counted with the reason','غير معتمد – ينتظر تعريف «العميل النشط» (Q12)':'Not approved – waits for the definition of an «active customer» (Q12)','غير معتمد – ينتظر تعريف «العميل المستهدف» (Q13)':'Not approved – waits for the definition of a «targeted customer» (Q13)','غير متاح حتى يُعتمد التعريف':'Not available until the definition is approved','عميل بموقع صالح = عميل في النطاق غير مؤرشف إحداثياته المسجّلة صالحة. الإحداثي المرشّح من الملف قبل اعتماده وغير الصالح لا يُحسبان.':'A customer with a valid location = a customer in scope, not archived, whose recorded coordinates are valid. A file candidate before approval and invalid coordinates do not count.','قطاع ← منطقة ← مندوب ← عميل ← سجل العميل (db.customers.geo) – نفس قائمة الخريطة':'Sector → region → rep → customer → the customer record (db.customers.geo) – the map\'s list'});   // GEN 4.5 (TR)
+
+G4.dict&&G4.dict({'سجل المؤشرات':'KPI registry','كل مؤشر له تعريف مكتوب. المؤشر الذي يحتاج تعريف عمل لا يُعرض له رقم.':'Every indicator has a written definition. An indicator that needs a business definition shows no number.',
+  'المؤشر':'Indicator','القيمة':'Value','البسط':'Numerator','المقام':'Denominator','الفترة':'Period','وقت الحساب':'Computed at','التعريف':'Definition','الصيغة':'Formula',
+  'الوحدة':'Unit','الفلاتر':'Filters','الاستثناءات':'Exclusions','متحقق':'Verified','تعريف عمل مطلوب':'Business definition required','عميل':'customers',
+  'عملاء بلا مبيعات – من كل العملاء':'Customers without sales – of all customers','عملاء بلا مبيعات – من العملاء النشطين':'Customers without sales – of active customers',
+  'عملاء بلا مبيعات – من العملاء المستهدفين':'Customers without sales – of targeted customers','تغطية المواقع – عملاء بموقع صالح':'Location coverage – customers with a valid location',
+  'عدد العملاء بلا مبيعات في الشهر ÷ عدد كل العملاء في النطاق × 100':'Customers without sales in the month ÷ all customers in scope × 100',
+  'عملاء النطاق غير المؤرشفين الذين ليس لهم في الشهر فاتورة مبيعات معتمدة غير ملغاة بمبلغ موجب (من أي مندوب)':'Customers in scope (not archived) with no approved, not cancelled, positive sales invoice in the month (any rep)',
+  'كل عملاء النطاق غير المؤرشفين':'All customers in scope (not archived)','العملاء المؤرشفون':'Archived customers','فواتير معلقة أو مرفوضة':'Pending or rejected invoices',
+  'الفواتير الملغاة':'Cancelled invoices','الأيام قبل بداية السجلات الرسمية':'Days before the official records start','الشهر قبل بداية السجلات الرسمية':'The month is before the official records start',
+  'المرتجع لا يُخرج العميل من «اشترى»: فاتورة مرتجعة بالكامل تُعد شراء (Q4)':'A return does not remove the customer from «bought»: a fully returned invoice counts as a purchase (Q4)',
+  'لا يوجد عملاء في النطاق: النسبة غير معرّفة':'No customers in scope: the ratio is not defined',
+  'شهر':'month','الحالي':'current','المندوب (الحالي للعميل)':'Rep (customer\'s current)','نطاق المستخدم':'User scope',
+  'عدد العملاء النشطين بلا مبيعات في الشهر ÷ عدد العملاء النشطين × 100':'Active customers without sales ÷ active customers × 100',
+  'عدد العملاء المستهدفين بلا مبيعات في الشهر ÷ عدد العملاء المستهدفين × 100':'Targeted customers without sales ÷ targeted customers × 100',
+  'العملاء النشطون بلا فاتورة معتمدة في الشهر':'Active customers without an approved invoice in the month','العملاء المستهدفون بلا فاتورة معتمدة في الشهر':'Targeted customers without an approved invoice in the month',
+  'العملاء النشطون – تعريف «نشط» غير معتمد (حالة العميل؟ ورقة not active؟ بيع خلال N شهر؟)':'Active customers – «active» is not defined yet (customer status? «not active» sheet? a sale within N months?)',
+  'العملاء المستهدفون – تعريف «مستهدف» غير معتمد (دورة 30 يومًا؟ هدف عميل؟ أيام زيارة؟)':'Targeted customers – «targeted» is not defined yet (30-day cycle? customer target? visit days?)',
+  'غير محدد حتى يُعتمد التعريف':'Not set until the definition is approved',
+  'عدد العملاء بموقع صالح ÷ عدد كل العملاء في النطاق × 100':'Customers with a valid location ÷ all customers in scope × 100',
+  'عملاء النطاق غير المؤرشفين بإحداثيات صالحة (ليس مرشّحًا ولا غير صالح)':'Customers in scope (not archived) with valid coordinates (not a candidate, not invalid)',
+  'الإحداثي المرشّح من الملف قبل اعتماده':'A coordinate candidate from a file before it is approved','الإحداثي غير الصالح':'Invalid coordinates',
+  'db.customers + G4.salesFigures (buyerCodes) – نفس حساب المبيعات الرسمي':'db.customers + G4.salesFigures (buyerCodes) – the official sales figures'});
+})();
+</script>
+<script type="text/x-marami-deferred">
+// ===== MARAMI GEN 4.5 (P6) – customer map: English texts + System Health «invalid coordinates» (display only) =====
+(function(){
+'use strict';
+G4.dict&&G4.dict({'موقع صالح':'Valid location','بدون موقع':'No location','إحداثيات غير صالحة':'Invalid coordinates','مرشّح من الملف بانتظار التحقق':'Candidate from a file, waiting for verification',
+  'حالة الإحداثي':'Coordinate state','القطاع':'Sector','عملاء بدون موقع صالح':'Customers without a valid location','التغطية: القطاع ← المنطقة ← المندوب':'Coverage: sector → region → rep',
+  'مرشّح بانتظار التحقق':'Candidate waiting for verification','بدون مندوب':'No rep','اعتماد الإحداثي المرشّح':'Approve the candidate coordinates',
+  'اعتماد الإحداثي المرشّح كموقع العميل؟':'Use the candidate coordinates as the customer\'s location?','الإحداثي المرشّح غير صالح – أدخل الموقع يدويًا.':'The candidate coordinates are not valid – enter the location manually.',
+  'الإحداثي المرشّح من الملف لا يظهر على الخريطة قبل أن يعتمده شخص.':'A coordinate candidate from a file is not shown on the map before a person approves it.',
+  'file-candidate':'File (approved by a person)','عملاء بإحداثيات غير صالحة':'Customers with invalid coordinates'});
+const H=G4.health;
+if(H&&typeof H.checks==='function'&&G4.map&&G4.map.geoState){const base=H.checks;H.checks=()=>{const out=base();
+  try{const bad=(db.customers||[]).filter(c=>c&&!c.archived&&G4.map.geoState(c)==='invalid');
+    out.push({id:'geoInvalid',label:'عملاء بإحداثيات غير صالحة',level:bad.length?'warn':'ok',value:bad.length,
+      items:bad.slice(0,200).map(c=>`${c.code} · ${c.name||''} · ${String(c.geo&&c.geo.lat)}, ${String(c.geo&&c.geo.lng)}`),go:'g4map'})}
+  catch(e){G4.logError&&G4.logError(e,'health-p6')}
+  return out}}
+})();
 </script>
 <script type="text/x-marami-deferred">G4.start()</script>
 <script data-now>(function(){function run(){var l=document.querySelectorAll('script[type="text/x-marami-deferred"]');for(var i=0;i<l.length;i++){var o=l[i],s=document.createElement("script");s.text=o.text;o.parentNode.replaceChild(s,o)}}var r=window.MaramiStore&&window.MaramiStore.ready;(r||Promise.resolve()).then(run,run)})();</script></body></html>
