@@ -3972,6 +3972,8 @@ const COL={
   phone:['phone','mobile','الهاتف','الجوال','رقمالهاتف'],
   location:['location','address','الموقع','العنوان'],
   status:['status','الحالة','حالةالعميل'],
+  // GEN 4.5 (status import): the «غير فعال» column of a customer file (a value in it sets the status – DC.status)
+  inactive:['غيرفعال','غيرفعالة','غيرنشط','غيرنشطة','inactive','notactive','nonactive'],
   customerType:['customertype','pricelist','pricetype','channel','نوعالعميل','قائمةالسعر','نوعالسعر','قناةالبيع'],
   amount:['amount','salesamount','salesvalue','netamount','lineamount','totalamount','subtotal','balance','remaining','remainingamount','outstanding','المبلغ','المبيعات','قيمةالمبيعات','قيمةالفاتورة','الصافي','الرصيد','المتبقي'],
   originalAmount:['originalamount','invoiceamount','originalinvoiceamount','قيمةالفاتورةالأصلية','القيمةالأصلية'],
@@ -4072,7 +4074,7 @@ DC.pickTable=(book,type,want)=>{
 };
 DC.tableRows=(rows,cm)=>(rows||[]).filter(r=>(r||[]).some(v=>String(v==null?'':v).trim()!=='')).map(r=>Object.fromEntries(Object.entries(cm.map).map(([f,i])=>[f,r[i]])));
 const TYPES=DC.TYPES={
-  customers:{label:'العملاء',fields:['customerCode','customerName','repCode','repName','region','phone','location','status','customerType','lat','lng','customerNameEn','sat','sun','mon','tue','wed','thu','fri','frequency','startWeek'],required:['customerCode'],perm:'customers'},
+  customers:{label:'العملاء',fields:['customerCode','customerName','repCode','repName','region','phone','location','status','customerType','lat','lng','customerNameEn','sat','sun','mon','tue','wed','thu','fri','frequency','startWeek','inactive'],required:['customerCode'],perm:'customers'},
   reps:{label:'المناديب',fields:['code','name','phone','region'],required:['code','name'],perm:'masterdata'},
   sales:{label:'المبيعات (فواتير)',fields:['customerCode','amount','date','invoice','repCode','repName'],required:['customerCode','amount'],perm:'sales',needs:['cutoff']},
   returns:{label:'المرتجعات',fields:['customerCode','amount','date','document','repCode','repName','reason'],required:['customerCode','amount','date'],perm:'sales'},
@@ -4131,10 +4133,110 @@ V.applyImport=(c,inc,ctx)=>{if(!c||!inc)return {changed:false,replaced:false};co
     delete c.visitPlanManual;replaced=true}
   return {changed,replaced}};
 
-// coordinates written as text in one cell ("24.71, 46.67" or with an Arabic comma) – kept as a candidate to verify, never as a
-// verified location
-DC.coordText=v=>{const s=digits(v==null?'':v).replace(/،/g,',').trim();const m=/^(-?\d{1,3}(?:\.\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:\.\d+)?)$/.exec(s);if(!m)return null;
-  const lat=+m[1],lng=+m[2];return lat>=-90&&lat<=90&&lng>=-180&&lng<=180?{lat,lng}:null};
+// GEN 4.5 (GPS import, 2026-12-07): coordinates written in ONE cell of a customer file («الموقع» / location / address), e.g.
+// "(24.5515891, 46.5137435)", "24.55,46.51", "24.55 46.51", "[24.55; 46.51]", Arabic digits / comma / decimal sign, degree
+// signs, N S E W letters, degrees-minutes-seconds (24°33'05.7"N 46°30'49.5"E), a map link with q= / ll= / @lat,lng.
+//   parse → null               not written as a coordinate (an address stays an address)
+//         → {ok:true,lat,lng}  valid: latitude −90…90, longitude −180…180, 0,0 refused
+//         → {ok:false,reason}  written like a coordinate but unusable – never used, never stored as an address
+// No service is ever called (no geocoding) and no coordinate is ever made up. The coordinates of a row belong to the customer
+// CODE of that row – never matched by name or by row number.
+const GEO=DC.geo={};
+GEO.REASON={format:'صيغة إحداثيات غير مفهومة',range:'خارج النطاق (خط العرض بين −90 و90 وخط الطول بين −180 و180) – ربما معكوسان',
+  zero:'0,0 ليس موقعًا',half:'قيمة واحدة فقط بدل خط العرض وخط الطول',conflict:'إحداثيات مختلفة لنفس العميل في نفس الصف'};
+GEO.NOTE={set:'موقع GPS جديد – يظهر على الخريطة بعد اعتماد الاستيراد',same:'موقع GPS مطابق للمحفوظ – بدون تغيير',
+  review:'موقع GPS مختلف عن الموقع المحفوظ – يُحفظ للمراجعة ولا يغيّر الموقع الحالي',pending:'نفس الإحداثي ينتظر المراجعة من قبل – بدون تغيير',
+  kept:'هذا الإحداثي رُوجع من قبل وأُبقي الموقع المحفوظ – بدون تغيير'};
+GEO.KSA={lat:[16,33],lng:[34,56]};   // the bounds of the GPS locations file: outside → a warning to check, never a refusal
+const gGiven=v=>v!=null&&String(v).trim()!=='';
+GEO.valid=(lat,lng)=>{if(!gGiven(lat)||!gGiven(lng)||typeof lat==='boolean'||typeof lng==='boolean')return false;lat=Number(lat);lng=Number(lng);
+  return Number.isFinite(lat)&&Number.isFinite(lng)&&lat>=-90&&lat<=90&&lng>=-180&&lng<=180&&!(lat===0&&lng===0)};
+GEO.check=(lat,lng)=>!Number.isFinite(lat)||!Number.isFinite(lng)?{ok:false,reason:'format'}:lat===0&&lng===0?{ok:false,reason:'zero'}
+  :Math.abs(lat)>90||Math.abs(lng)>180?{ok:false,reason:'range'}:{ok:true,lat,lng};
+GEO.e7=x=>Math.round(Number(x)*1e7);   // 7 decimals ≈ 1 cm: the same point written with more or fewer zeros is the same point
+GEO.same=(a,b)=>!!a&&!!b&&GEO.valid(a.lat,a.lng)&&GEO.valid(b.lat,b.lng)&&GEO.e7(a.lat)===GEO.e7(b.lat)&&GEO.e7(a.lng)===GEO.e7(b.lng);
+GEO.key=g=>GEO.e7(g.lat)+','+GEO.e7(g.lng);
+// "lat, lng" inside Arabic (right-to-left) text keeps its order on screen (isolated left-to-right; plain text, no HTML)
+GEO.llText=(lat,lng)=>'\u2066'+lat+', '+lng+'\u2069';
+GEO.isoText=t=>'\u2066'+t+'\u2069';
+GEO.inKSA=g=>g.lat>=GEO.KSA.lat[0]&&g.lat<=GEO.KSA.lat[1]&&g.lng>=GEO.KSA.lng[0]&&g.lng<=GEO.KSA.lng[1];
+GEO.dist=(a,b)=>{const R=6371000,t=x=>x*Math.PI/180;const dLat=t(b.lat-a.lat),dLng=t(b.lng-a.lng);const h=Math.sin(dLat/2)**2+Math.cos(t(a.lat))*Math.cos(t(b.lat))*Math.sin(dLng/2)**2;return Math.round(2*R*Math.asin(Math.sqrt(h)))};
+// one coordinate: [hemisphere] number [° [minutes ' [seconds "]]] [hemisphere]
+const GCOMP=/([NSEWnsew])?\s*([-+]?\d{1,3}(?:\.\d+)?)\s*(?:[°º]\s*(?:(\d{1,2}(?:\.\d+)?)\s*['′]\s*(?:(\d{1,2}(?:\.\d+)?)\s*["″])?)?)?\s*([NSEWnsew](?![A-Za-z]))?/g;
+GEO.parse=v=>{
+  if(typeof v!=='string')return null;   // a number alone, a date or an empty cell is never a coordinate pair
+  // direction marks of Arabic text are dropped; a typographic minus (− / –) is a minus
+  const s=digits(v).replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'').replace(/[\u2212\u2013]/g,'-').replace(/[،؛]/g,',').replace(/\s+/g,' ').trim();if(!s)return null;
+  if(/^(https?:\/\/|www\.)/i.test(s)){let u=s;try{u=decodeURIComponent(s)}catch(e){}
+    const m=/(?:[?&](?:q|query|ll|sll|center|destination|daddr)=(?:loc:)?|\/@)\s*([-+]?\d{1,3}(?:\.\d+)?)\s*,\s*([-+]?\d{1,3}(?:\.\d+)?)/i.exec(u);
+    return m?GEO.check(+m[1],+m[2]):null}   // a link without coordinates stays a text: nothing is looked up
+  const only=/^[\d\s.,;:+\-()\[\]{}°º'′"″NSEWnsew]+$/.test(s)&&/\d/.test(s),wrapped=/^[(\[{].*[)\]}]$/.test(s);
+  if(!(only&&(/\d\.\d/.test(s)||wrapped||/[°º]/.test(s)||/\d\s*[,;]\s*[-+(]?\d/.test(s)))){
+    // words → an address. Written like a coordinate with something else in it → refused («(24.55, abc)», «24.55, x»)
+    return (wrapped&&/\d/.test(s)&&/[,;]/.test(s))||/^[-+]?\d{1,3}\.\d+\s*[,;]/.test(s)?{ok:false,reason:'format'}:null}
+  const t=s.replace(/^[(\[{]\s*/,'').replace(/\s*[)\]}]$/,'');
+  if(/[()\[\]{}]/.test(t)||t.replace(GCOMP,'').replace(/[\s,;:]/g,''))return {ok:false,reason:'format'};
+  const comps=[...t.matchAll(GCOMP)].filter(m=>m[2]!=null);
+  if(comps.length===1)return {ok:false,reason:'half'};if(comps.length!==2)return {ok:false,reason:'format'};
+  const val=m=>{const h=(m[1]||'')+(m[5]||'');if(h.length>1)return null;const H=h.toUpperCase(),neg=String(m[2]).startsWith('-');
+    let d=Math.abs(Number(m[2]));if(m[3]!=null){if(!Number.isInteger(d)||Number(m[3])>=60||(m[4]!=null&&Number(m[4])>=60))return null;d+=Number(m[3])/60+(m[4]!=null?Number(m[4])/3600:0);d=+d.toFixed(7)}
+    if(neg&&(H==='S'||H==='W'))return null;return {v:(neg||H==='S'||H==='W')?-d:d,axis:H==='N'||H==='S'?'lat':H==='E'||H==='W'?'lng':''}};
+  let a=val(comps[0]),b=val(comps[1]);if(!a||!b)return {ok:false,reason:'format'};
+  if(a.axis&&a.axis===b.axis)return {ok:false,reason:'format'};
+  if(a.axis==='lng'||b.axis==='lat')[a,b]=[b,a];   // «46.51 E, 24.55 N» – the letters say which is which
+  return GEO.check(a.v,b.v);
+};
+// what a valid coordinate of the file does to a customer:
+//   set     no saved location (also: only a candidate from an earlier file) → it becomes the location, on the map
+//   same    the saved location is the same point → nothing
+//   review  a saved location (valid or not) differs → a candidate to review; the saved location stays (never overwritten)
+//   pending the same candidate already waits for review → nothing
+//   kept    the same coordinate was reviewed before and the saved location was kept → nothing (not raised again)
+// direct=false (the person who applies the import may not set locations) → a candidate to review, never a location
+GEO.plan=(c,g,direct)=>{const cand=c&&c.geoCandidate||null;
+  const has=!!(c&&c.geo&&typeof c.geo==='object'&&(gGiven(c.geo.lat)||gGiven(c.geo.lng)));
+  if(has&&GEO.same(c.geo,g))return 'same';
+  if(cand&&cand.status==='pending'&&GEO.same(cand,g))return has||direct===false?'pending':'set';
+  if(cand&&cand.status==='rejected'&&has&&GEO.same(cand,g))return 'kept';
+  return has||direct===false?'review':'set'};
+// applied by the engine for every committed customer row that carries coordinates – only geo / geoCandidate / the location
+// history are written: the rep, region, visit days, status and history of the customer are not touched here
+GEO.apply=(c,g,ctx)=>{ctx=ctx||{};const at=ctx.at||G4.now();const sc=G4.custScope?G4.custScope(c):c;
+  const can=a=>!G4.can||G4.can('locations',a,sc);
+  const plan=GEO.plan(c,g,can('add')||can('approve'));
+  const where={src:g.src||'',sheet:String(g.src||'').split('!')[0]||'',row:Number(String(g.src||'').split('!')[1])||null,importId:ctx.importId||null,file:ctx.file||''};
+  if(plan==='set'){const prev=c.geoCandidate;
+    // the rules accept location history only after the Master Customer Database is approved (first import after a reset):
+    // before that the location is saved on the customer without a history line
+    const hist=!G4.masterApproved||G4.masterApproved();
+    if(hist&&G4.map&&G4.map.setLocation)G4.map.setLocation(c.code,{lat:g.lat,lng:g.lng,accuracy:null,source:'import'},where.importId,true);
+    else c.geo={lat:g.lat,lng:g.lng,accuracy:null,source:'import',at,by:G4.email?G4.email():''};
+    Object.assign(c.geo,{importId:where.importId,file:where.file},where.src?{src:where.src}:{});
+    if(prev&&prev.status==='pending')c.geoCandidate=Object.assign({},prev,{status:GEO.same(prev,g)?'accepted':'superseded',closedAt:at,closedBy:'import',closedImportId:where.importId});
+  }else if(plan==='review'){const cur=c.geo&&(gGiven(c.geo.lat)||gGiven(c.geo.lng))?{lat:c.geo.lat,lng:c.geo.lng,source:c.geo.source||''}:null;
+    c.geoCandidate=Object.assign({lat:g.lat,lng:g.lng},where,{at,status:'pending'},cur?{current:cur}:{})}
+  return plan};
+DC.coordText=v=>{const p=GEO.parse(v==null?'':String(v));return p&&p.ok?{lat:p.lat,lng:p.lng}:null};
+
+// GEN 4.5 (status import, 2026-12-07): the «غير فعال» column of a customer file sets the customer's status – only from a value
+// that says it, with the statuses that already exist (no other status field):
+//   «غير فعال» (and the same words: غير فعالة / غير نشط / inactive / not active) → «غير نشط»
+//   «فعال» / «فعالة» / «نشط» / active                                          → «نشط»
+//   an empty cell                                   → nothing is inferred: a stored status stays (a new customer starts «نشط»,
+//                                                     as every new customer without a status)
+//   anything else (x, 1, نعم, a date, a note …)     → not guessed: the status stays and the row carries a warning to review
+// Letters are compared without spaces, diacritics, tatweel, direction marks or punctuation (أ/إ/آ = ا, ة = ه, ى = ي).
+const STI=DC.status={ACTIVE:'نشط',INACTIVE:'غير نشط',ARCHIVED:'مؤرشف'};
+STI.INACTIVE_WORDS=['غير فعال','غير فعالة','غير نشط','غير نشطة','inactive','not active','non active','in active'];
+STI.ACTIVE_WORDS=['فعال','فعالة','نشط','نشطة','active'];
+const stKey=v=>digits(String(v==null?'':v)).replace(/[​-‏‪-‮⁦-⁩ـً-ٰٟ]/g,'')
+  .replace(/[أإآٱ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').toLowerCase().replace(/[\s_\-.\/()\[\]{}:;,،؛!؟?'"«»*]+/g,'');
+STI.key=stKey;
+const ST_IN=new Set(STI.INACTIVE_WORDS.map(stKey)),ST_ACT=new Set(STI.ACTIVE_WORDS.map(stKey));
+// → {kind:'inactive'|'active'|'blank'|'ambiguous', text}
+STI.read=v=>{const text=v==null?'':String(v).replace(/\s+/g,' ').trim(),k=stKey(text);
+  return !k?{kind:'blank',text:''}:{kind:ST_IN.has(k)?'inactive':ST_ACT.has(k)?'active':'ambiguous',text:text.slice(0,60)}};
+STI.of=kind=>kind==='inactive'?STI.INACTIVE:kind==='active'?STI.ACTIVE:'';
 
 // ---------------------------------------------------------------- GEN 4.5 (P1/D6): source-aware customer workbook
 // A workbook can hold a full list ("Sheet1"), one sheet per representative and status lists ("not active", also WITHOUT a header
@@ -4147,7 +4249,7 @@ SRC.STATUS_NAME=/^(not\s*active|non\s*active|inactive|in\s*active|غير\s*نش�
 SRC.FLAG_COL=/close\s*shop|closed|مغلق|مقفل|اغلاق|إغلاق/i;
 // compared fields; critical = a customer with an unresolved difference here is held
 SRC.FIELDS=[['repCode','المندوب',true],['region','المنطقة',true],['days','أيام الزيارة',true],['frequency','Frequency',true],['startWeek','StartWeek',true],
-  ['customerName','اسم العميل',false],['customerNameEn','الاسم بالإنجليزي',false],['status','الحالة',false],['phone','الهاتف',false],['location','الموقع',false],['customerType','نوع العميل',false],['lat','خط العرض',false],['lng','خط الطول',false]];
+  ['customerName','اسم العميل',false],['customerNameEn','الاسم بالإنجليزي',false],['status','الحالة',false],['inactive','غير فعال',false],['phone','الهاتف',false],['location','الموقع',false],['customerType','نوع العميل',false],['lat','خط العرض',false],['lng','خط الطول',false]];
 const colName=i=>{let s='',n=i+1;while(n>0){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=Math.floor((n-1)/26)}return s};
 const blank=v=>v==null||String(v).trim()==='';
 const keyOf=v=>{const s=String(v==null?'':v).trim();return G4.codes&&G4.codes.key?(G4.codes.key(s)||s.toUpperCase()):s.toUpperCase()};
@@ -4215,7 +4317,7 @@ SRC.compare=(an,resolutions)=>{resolutions=resolutions||{};
     const show=(f,v)=>v===undefined?'—':f==='days'?(DAYS.some(d=>v[d]==='invalid')?G4.t('قيمة غير صالحة')+' · ':'')+V.label(v):String(v);
     const cur=f=>{if(!c)return undefined;if(f==='days'){const e=V.effective(c);return e?e.days:undefined}if(f==='region')return c.regionId||undefined;if(f==='customerName')return c.name||undefined;
       if(f==='repCode')return c.repCode!=null&&c.repCode!==''?String(c.repCode):undefined;if(f==='frequency'||f==='startWeek'){const e=V.effective(c);return e&&e[f]!=null?String(e[f]):undefined}
-      if(f==='lat'||f==='lng')return c.geo&&c.geo[f]!=null?String(c.geo[f]):undefined;if(f==='customerNameEn')return c.nameEn||undefined;return blank(c[f])?undefined:String(c[f])};
+      if(f==='inactive')return String(c.status||'نشط');if(f==='lat'||f==='lng')return c.geo&&c.geo[f]!=null?String(c.geo[f]):undefined;if(f==='customerNameEn')return c.nameEn||undefined;return blank(c[f])?undefined:String(c[f])};
     const out={customerCode:first.code},src={customerCode:srcId(first)},hold=[],holdF=[],skipped=[];
     SRC.FIELDS.forEach(([f,label,critical])=>{
       const opts=grp.recs.map(r=>({id:'src:'+srcId(r),sheet:r.sheet,row:r.row,kind:r.kind,v:val(r,f)})).filter(o=>o.v!==undefined);
@@ -4246,7 +4348,7 @@ SRC.compare=(an,resolutions)=>{resolutions=resolutions||{};
     const ind=grp.status.map(r=>({kind:'sheet',label:String(r.sheet).trim(),sheet:r.sheet,row:r.row}));const unc=[];
     grp.recs.forEach(r=>Object.entries(r.extras||{}).forEach(([h,v])=>{const it={header:String(h).trim(),value:vtext(v),sheet:r.sheet,row:r.row};
       if(SRC.FLAG_COL.test(h))ind.push({kind:'column',label:it.header,value:it.value,sheet:r.sheet,row:r.row});else unc.push(it)}));
-    out._ind=ind;out._unc=unc;out._src=src;out._where=where;out._key=k;if(hold.length){out._hold=hold;out._holdF=holdF}if(skipped.length)out._skipped=skipped;
+    out._ind=ind;out._unc=unc;if(grp.recs.some(r=>r.vals&&'inactive' in r.vals))out._inactiveCol=true;out._src=src;out._where=where;out._key=k;if(hold.length){out._hold=hold;out._holdF=holdF}if(skipped.length)out._skipped=skipped;
     rows.push(out)});
   const unresolved=conflicts.filter(c=>!c.decision||!c.decision.choice||c.decision.choice==='later');
   return {rows,conflicts,unresolved,critical:unresolved.filter(c=>c.critical).length,customers:order.length,held:rows.filter(r=>r._hold).length};
@@ -4342,8 +4444,37 @@ function validate(type,raw,opts){
       if(vp){if(vp.invalid.length)issues.push(G4.t('قيمة غير صالحة في أيام الزيارة')+': '+vp.invalid.join(', '));
         if(vp.empty.length<7||vp.frequency!=null||vp.startWeek!=null)data.visit={days:vp.days,frequency:vp.frequency,startWeek:vp.startWeek};
         if(vp.empty.length&&vp.empty.length<7)notes.push(`ℹ ${G4.t('خانات أيام فاضية – لا تمسح يومًا معروفًا')}: ${vp.empty.map(d=>G4.t(V.AR[d])).join('، ')}`)}
-      const geo=DC.coordText(data.location);if(geo){data._geo={...geo,src:(r._src&&r._src.location)||'location'};data.location='';notes.push(`ℹ ${G4.t('إحداثيات في عمود الموقع – تُحفظ بانتظار التحقق ولا تُعرض كموقع مؤكد')}: ${geo.lat}, ${geo.lng}`)}
-      if(Number.isFinite(data.lat)!==Number.isFinite(data.lng)||(Number.isFinite(data.lat)&&!(data.lat>=-90&&data.lat<=90&&data.lng>=-180&&data.lng<=180))){notes.push(`ℹ ${G4.t('إحداثيات غير صالحة – لم تُستخدم')}`);data.lat=NaN;data.lng=NaN}
+      // GEN 4.5 (GPS import): the coordinates of the location column («الموقع») or of the lat / lng columns belong to THIS
+      // customer code (never matched by name or row). Valid → a first location goes on the map once the import is approved, the
+      // same as the saved one changes nothing, a different one is kept for review (the saved location stays). Written like a
+      // coordinate but unusable → refused with its reason (not used, not stored as an address) – the customer still imports.
+      const gTxt=data.location,gp=GEO.parse(gTxt);let gUse=null,gBad=null;
+      if(gp){data.location='';if(gp.ok)gUse={lat:gp.lat,lng:gp.lng,src:(r._src&&r._src.location)||'location'};else gBad={reason:gp.reason,text:gTxt}}
+      const llTxt=[g('lat'),g('lng')].map(x=>String(x).trim());
+      if(llTxt[0]||llTxt[1]){const ll=Number.isFinite(data.lat)&&Number.isFinite(data.lng)?GEO.check(data.lat,data.lng):{ok:false,reason:!llTxt[0]||!llTxt[1]?'half':'format'};
+        if(!ll.ok){data.lat=NaN;data.lng=NaN;if(gUse)notes.push(`ℹ ${G4.t('عمودا خط العرض وخط الطول غير صالحين – استُخدم عمود الموقع')}: ${llTxt.join(', ')}`);else gBad=gBad||{reason:ll.reason,text:llTxt.join(', ')}}
+        else if(gUse&&!GEO.same(gUse,ll)){gBad={reason:'conflict',text:`${gTxt} ≠ ${llTxt.join(', ')}`};gUse=null}
+        else if(!gUse)gUse={lat:ll.lat,lng:ll.lng,src:(r._src&&(r._src.lat||r._src.lng))||'lat/lng'}}
+      if(gUse){data._geo=gUse;data._geoPlan=GEO.plan(c,gUse,true);const sv=c&&c.geo;
+        notes.push(`ℹ 📍 ${G4.t(GEO.NOTE[data._geoPlan])}: ${GEO.llText(gUse.lat,gUse.lng)}`+(data._geoPlan==='review'&&sv?` · ${G4.t('المحفوظ')}: ${GEO.llText(sv.lat,sv.lng)}${GEO.valid(sv.lat,sv.lng)?' ('+GEO.dist({lat:+sv.lat,lng:+sv.lng},gUse)+' m)':''}`:''));
+        if(!GEO.inKSA(gUse))lateWarn.push(`⚠ ${G4.t('الإحداثي خارج نطاق المملكة – تحقق (ربما خط العرض وخط الطول معكوسان)')}: ${GEO.llText(gUse.lat,gUse.lng)}`)}
+      else if(gBad){data._geoBad={reason:gBad.reason,text:String(gBad.text).slice(0,80)};
+        lateWarn.push(`⚠ ${G4.t('إحداثيات غير صالحة – لم تُستخدم (باقي بيانات العميل تُستورد)')}: ${GEO.isoText(data._geoBad.text)} – ${G4.t(GEO.REASON[gBad.reason]||gBad.reason)}`)}
+      // GEN 4.5 (status import): the «غير فعال» column – only when the file has it (a file without it works as before). A value
+      // that says the status sets it (existing statuses only); an empty cell keeps the stored status; a value that says neither,
+      // a «الحالة» column that disagrees, a difference between the sheets still waiting for a decision → no change + a warning;
+      // an archived customer stays archived (reactivation is done on the customer card). Nothing else of the customer is touched.
+      if('inactive' in r||r._inactiveCol){const sv=STI.read(g('inactive')),stNow=c?String(c.status||STI.ACTIVE):null,colSt=data.status,to=STI.of(sv.kind);
+        const st={kind:sv.kind,value:sv.text,from:stNow,to:'',src:(r._src&&r._src.inactive)||''};
+        const sheetsDiffer=sv.kind==='blank'&&Array.isArray(r._skipped)&&r._skipped.includes('غير فعال');
+        if(sv.kind==='ambiguous'){data.status='';lateWarn.push(`⚠ ${G4.t('قيمة غير مفهومة في عمود «غير فعال» – حالة العميل لا تتغير (راجعها)')}: ${GEO.isoText(sv.text)}`)}
+        else if(sheetsDiffer){st.kind='sheets';data.status='';lateWarn.push(`⚠ ${G4.t('أوراق الملف مختلفة في عمود «غير فعال» – حالة العميل لا تتغير (راجعها)')}`)}
+        else if(to&&colSt&&colSt!==to){st.kind='conflict';data.status='';lateWarn.push(`⚠ ${G4.t('عمود «غير فعال» يخالف عمود الحالة في نفس الصف – حالة العميل لا تتغير (راجعها)')}: ${GEO.isoText(sv.text)} ≠ ${colSt}`)}
+        else if(to&&c&&(c.archived||stNow===STI.ARCHIVED)){st.kind='archived';data.status='';notes.push(`ℹ ${G4.t('عميل مؤرشف – حالته لا تتغير من الملف (إعادة التنشيط من بطاقة العميل)')}: ${sv.text}`)}
+        else if(to){st.to=to;if(c&&stNow===to)data.status='';
+          else{data.status=to;notes.push(`ℹ ${G4.t('الحالة من عمود «غير فعال»')}: ${c?G4.t(stNow)+' → ':''}${G4.t(to)}${st.src?' ['+st.src+']':''}`)}}
+        else if(c&&stNow!==STI.ACTIVE&&!colSt)notes.push(`ℹ ${G4.t('خانة «غير فعال» فاضية – الحالة المحفوظة تبقى')}: ${G4.t(stNow)}`);
+        data._st=st}
       if(r._ind){data._ind=r._ind;if(r._ind.length)notes.push(`ℹ ${G4.t('مؤشر من الملف (لا يغيّر حالة العميل)')}: ${r._ind.map(x=>x.label+(x.value?' = '+x.value:'')+' ['+String(x.sheet).trim()+':'+x.row+']').join('، ')}`)}
       if(r._unc){data._unc=r._unc;if(r._unc.length)notes.push(`ℹ ${G4.t('عمود غير مصنف (يُحفظ ولا يُستخدم في أي حساب)')}: ${r._unc.map(x=>x.header+' = '+x.value).join('، ')}`)}
       if(r._src)data._src=r._src;if(r._where)notes.push(`ℹ ${G4.t('المصدر')}: ${r._where}`);
@@ -4353,7 +4484,7 @@ function validate(type,raw,opts){
       if(c){const ch=['name','nameEn','phone','location','status','customerType'].some(k=>data[k]&&String(c[k]||'')!==data[k])||(data.repCode&&data.repCode!==String(c.repCode))||(region&&region!==(c.regionId||'UNASSIGNED'))
         ||(nextVisit&&(!c.visitPlan||V.sig(c.visitPlan.days)!==V.sig(nextVisit.days)||c.visitPlan.frequency!==nextVisit.frequency||c.visitPlan.startWeek!==nextVisit.startWeek))
         ||(data._ind&&sigInd(data._ind)!==sigInd(c.sourceIndicators))||(data._unc&&sigUnc(data._unc)!==sigUnc(c.unclassifiedFields))
-        ||(data._geo&&!(c.geoCandidate&&c.geoCandidate.lat===data._geo.lat&&c.geoCandidate.lng===data._geo.lng)&&!(c.geo&&c.geo.lat===data._geo.lat&&c.geo.lng===data._geo.lng));status=ch?'update':'unchanged'}
+        ||(data._geo&&(data._geoPlan==='set'||data._geoPlan==='review'));status=ch?'update':'unchanged'}
       if(c&&nextVisit&&c.visitPlanManual&&c.visitPlanManual.days&&V.sig(c.visitPlanManual.days)!==V.sig(nextVisit.days)){data._manualConflict={manual:V.label(c.visitPlanManual.days),file:V.label(nextVisit.days)};
         notes.push(`ℹ ${G4.t('أيام زيارة يدوية مختلفة عن الملف – تبقى اليدوية (أولوية التعديل اليدوي)')}: ${data._manualConflict.manual} ≠ ${data._manualConflict.file}`);
         if(status==='unchanged'&&opts&&opts.visitOverride&&opts.visitOverride[code])status='update'}
@@ -4729,13 +4860,45 @@ function outstandingPanel(){
      S.reps.map(x=>`<tr data-rep="${esc(x.rep)}"><td>${rn(x.rep)}</td><td>${x.prevN||0}</td><td>${G4.fmt(x.prev)}</td><td>${x.newN||0}</td><td>${G4.fmt(x.next)}</td><td>${G4.fmt(x.diff)}</td></tr>`).join('')||`<tr><td colspan="6">—</td></tr>`}</tbody></table></div>
    ${S.topCust.length?`<details><summary>${G4.t('أكبر فروق العملاء')}</summary><div class="tablewrap"><table><tbody>${S.topCust.map(x=>`<tr><td>${esc(x.code)} · ${esc(G4.customer(x.code)?.name||'')}</td><td>${G4.fmt(x.prev)}</td><td>${G4.fmt(x.next)}</td><td>${G4.fmt(x.diff)}</td></tr>`).join('')}</tbody></table></div></details>`:''}</div>`;
 }
+// GEN 4.5 (GPS import): what the coordinates of a customer file will do, counted before anything is saved – on the rows that
+// are imported now (new / update) or are already the same (unchanged); rows held or refused are counted apart
+// GEN 4.5 (status import): what the «غير فعال» column of a customer file will do to the status, counted before anything is
+// saved – on the rows imported now (new / update) or already the same (unchanged); rows held or refused are counted apart
+function statusPanel(){if(!staged||staged.type!=='customers'||!staged.res)return '';const T=G4.t,STI=DC.status;
+  const rows=staged.res.rows.filter(r=>r.data&&r.data._st);if(!rows.length)return '';
+  const live=r=>['new','update','unchanged'].includes(r.status),ok=rows.filter(live),held=rows.length-ok.length;
+  const to=s=>ok.filter(r=>r.data._st.to===s),inact=to(STI.INACTIVE),act=to(STI.ACTIVE);
+  const isNew=r=>r.data._st.from==null,moved=l=>l.filter(r=>!isNew(r)&&r.data._st.from!==r.data._st.to);
+  const blank=ok.filter(r=>r.data._st.kind==='blank'),rev=ok.filter(r=>['ambiguous','conflict','sheets','archived'].includes(r.data._st.kind));
+  const codes=l=>l.map(r=>esc(r.data.code)).join('، ');
+  const WHY={ambiguous:'قيمة غير مفهومة',conflict:'يخالف عمود الحالة',sheets:'أوراق الملف مختلفة',archived:'عميل مؤرشف'};
+  return `<div class="notice" id="g4DcStatus" data-inactive="${inact.length}" data-inactive-new="${inact.filter(isNew).length}" data-inactive-changed="${moved(inact).length}" data-active="${act.length}" data-active-changed="${moved(act).length}" data-blank="${blank.length}" data-review="${rev.length}" data-held="${held}">
+   <b>🔘 ${T('عمود «غير فعال» في الملف')}</b> – ${T('الحالة تُؤخذ من القيمة المكتوبة فقط، والخانة الفاضية لا تغيّر حالة محفوظة')}<br>
+   ${T('غير نشط')}: <b>${inact.length}</b> (${T('عملاء جدد')}: ${inact.filter(isNew).length} · ${T('تتغير حالتهم')}: ${moved(inact).length})
+   · ${T('نشط (قيمة صريحة)')}: <b>${act.length}</b>${moved(act).length?` (${T('إعادة تنشيط')}: ${moved(act).length})`:''}
+   · ${T('خانات فاضية – بدون تغيير')}: <b>${blank.length}</b> · ${T('للمراجعة – لا تتغير الحالة')}: <b>${rev.length}</b>${held?` · ${T('في صفوف لن تُستورد الآن')}: ${held}`:''}
+   ${inact.length?`<details id="g4DcStatusInactive"><summary>${T('عملاء «غير فعال» في الملف')} (${inact.length})</summary><div dir="ltr" style="text-align:right">${codes(inact)}</div></details>`:''}
+   ${rev.length?`<details id="g4DcStatusReview" open><summary>${T('قيم تحتاج مراجعة')} (${rev.length})</summary>${rev.map(r=>`<div data-streview="${esc(r.data.code)}">${esc(r.data.code)}: <code>${esc(r.data._st.value||'—')}</code> – ${esc(T(WHY[r.data._st.kind]||r.data._st.kind))}</div>`).join('')}</details>`:''}</div>`}
+function gpsPanel(){if(!staged||staged.type!=='customers'||!staged.res)return '';const rows=staged.res.rows,GE=DC.geo,T=G4.t;
+  const geoRows=rows.filter(r=>r.data&&r.data._geo),bad=rows.filter(r=>r.data&&r.data._geoBad);if(!geoRows.length&&!bad.length)return '';
+  const live=r=>['new','update','unchanged'].includes(r.status);
+  const ok=geoRows.filter(live),n=k=>ok.filter(r=>r.data._geoPlan===k).length,held=geoRows.length-ok.length,same=n('same')+n('pending')+n('kept');
+  const none=rows.filter(r=>live(r)&&r.data&&r.data.code&&!r.data._geo&&!r.data._geoBad).length;
+  const pts=new Map();ok.forEach(r=>{const k=GE.key(r.data._geo);pts.set(k,(pts.get(k)||[]).concat(String(r.data.code)))});
+  const shared=[...pts.values()].filter(v=>v.length>1);
+  return `<div class="notice" id="g4DcGps" data-valid="${ok.length}" data-set="${n('set')}" data-same="${same}" data-review="${n('review')}" data-invalid="${bad.length}" data-none="${none}" data-held="${held}" data-points="${pts.size}" data-shared="${shared.length}">
+   <b>📍 ${T('إحداثيات GPS في الملف')}</b> – ${T('تُربط بكود العميل (CustomerID) وليس بالاسم أو رقم الصف')}<br>
+   ${T('صالحة')}: <b>${ok.length}</b> (${T('جديدة على الخريطة')}: ${n('set')} · ${T('بدون تغيير')}: ${same} · ${T('مختلفة عن المحفوظ – للمراجعة')}: ${n('review')}) · ${T('نقاط مختلفة')}: ${pts.size}
+   · ${T('غير صالحة – لن تُستخدم')}: <b>${bad.length}</b> · ${T('عملاء بدون إحداثيات')}: <b>${none}</b>${held?` · ${T('في صفوف لن تُستورد الآن')}: ${held}`:''}
+   ${shared.length?`<div class="g4-muted" id="g4DcGpsShared">${T('نفس الإحداثي لأكثر من عميل – كل عميل يبقى سجلًا مستقلًا ويظهرون معًا في علامة واحدة')}: ${shared.map(v=>esc(v.join(' + '))).join(' · ')}</div>`:''}
+   ${bad.length?`<details id="g4DcGpsBad"><summary>${T('إحداثيات غير صالحة')} (${bad.length})</summary>${bad.map(r=>`<div data-gpsbad="${esc(r.data.code)}">${esc(r.data.code)}: <code dir="ltr">${esc(r.data._geoBad.text)}</code> – ${esc(T(GE.REASON[r.data._geoBad.reason]||r.data._geoBad.reason))}</div>`).join('')}</details>`:''}</div>`}
 function preview(el){
   const {type,file,res,cm}=staged,T=TYPES[type];
   const c=res.counts;
   el.innerHTML=`<h3>${G4.t('معاينة')}: ${esc(file.name)}</h3>
    <div class="g4-grid">${Object.entries(ST).map(([k,l])=>`<div class="g4-kpi ${k==='error'&&c[k]?'bad':k==='duplicate'&&c[k]?'warn':''}"><div class="mut">${G4.t(l)}</div><div class="val">${c[k]||0}</div></div>`).join('')}<div class="g4-kpi"><div class="mut">${G4.t('إجمالي المقبول')}</div><div class="val">${G4.fmt(res.total)}</div></div></div>
    <p class="g4-muted">${G4.t('الأعمدة المستخدمة')}: ${Object.entries(cm.map).map(([f,i])=>esc(f)+' ← '+esc(cm.head[i])+(cm.how[f]?' ⚠':'')).join(' · ')}</p>
-   ${staged.sources?sourcesPanel():mapEditor()}
+   ${staged.sources?sourcesPanel():mapEditor()}${gpsPanel()}${statusPanel()}
    ${type==='outstanding'?`<div class="notice">${G4.t('يستبدل هذا الكشف مديونيات المناديب ضمن النطاق فقط (لا يُجمع معها). يُحفظ ملخص الكشف السابق ويمكن التراجع.')} ${G4.t('تاريخ الكشف')}: ${esc(staged.opts.statementDate)}${staged.opts.pdf?` · PDF: ${staged.opts.pdf.pages} ${G4.t('صفحة')}${staged.opts.pdf.ocrPages?` (${staged.opts.pdf.ocrPages} OCR)`:''}${staged.opts.pdf.profile?' · '+G4.t('ملف الربط')+': '+esc(staged.opts.pdf.profile):''}`:''}</div>${outstandingPanel()}`:''}
    ${(res.pre&&res.pre.n)?`<div class="notice" id="g4DcPre">ℹ ${res.pre.n} ${G4.t('صفوف قبل تاريخ البداية الرسمي')} (${G4.fmt(res.pre.total)}) – ${G4.t('تُحفظ ولا تدخل في المؤشرات')}</div>`:''}${(res.manual&&res.manual.n)?`<div class="notice" id="g4DcManual" style="border-color:#e6b84d">⚠ ${G4.t('إجماليات يومية يدوية ستُستبدل بفواتير الملف')}: ${res.manual.n} (${G4.fmt(res.manual.total)}) – ${res.manual.list.slice(0,10).map(x=>esc(x.code)+' · '+esc(x.date)+': '+G4.fmt(x.manual)+' → '+G4.fmt(x.file)).join('، ')}</div>`:''}
    <div class="tablewrap" style="max-height:360px"><table><thead><tr><th>${G4.t('صف')}</th><th>${G4.t('الحالة')}</th><th>${G4.t('البيانات')}</th><th>${G4.t('ملاحظات')}</th></tr></thead><tbody>${
@@ -5423,7 +5586,7 @@ const COMMIT=E.commitFns={
       created.push(x.id);ex.set(ck,(ex.get(ck)||0)+1)});
     if(errors.length&&G4.recordExceptions)G4.recordExceptions(job,errors.map(e=>({n:e.n,issues:[e.error],data:(rows.find(r=>r._n===e.n)||{})})));
     return {undo:{created},result:{created:created.length,duplicates:dup,refused:errors.length,errors:errors.slice(0,50)}}},
-  customers(job,rows){const undo={created:[],before:[],asg:[],debts:[]};let created=0,updated=0,transferred=0,visits=0,visitOverrides=0,held=0;
+  customers(job,rows){const undo={created:[],before:[],asg:[],debts:[]};let created=0,updated=0,transferred=0,visits=0,visitOverrides=0,held=0;const gps={set:0,same:0,review:0,pending:0,kept:0,invalid:0};const stc={inactive:0,active:0};
     const at=G4.now(),ov=(job.opts&&job.opts.visitOverride)||{},V=G4.visit;
     rows.forEach(r=>{let c=C(r.code);
       // GEN 4.5 (P1/D1): a row of an unapproved rep never reaches the database (refused in the preview; checked again here)
@@ -5449,11 +5612,16 @@ const COMMIT=E.commitFns={
       // GEN 4.5 (P1/D6): status lists / flags and unexplained columns are kept as they are in the file – never mapped to a status
       if(Array.isArray(r._ind))c.sourceIndicators=r._ind.map(x=>({...x,importId:job.id,file:job.fileName,at}));
       if(Array.isArray(r._unc))c.unclassifiedFields=r._unc.map(x=>({...x,importId:job.id,file:job.fileName,at}));
-      if(r._geo&&!(c.geo&&c.geo.lat===r._geo.lat&&c.geo.lng===r._geo.lng))c.geoCandidate={lat:r._geo.lat,lng:r._geo.lng,src:r._geo.src||'',sheet:String(r._geo.src||'').split('!')[0],row:Number(String(r._geo.src||'').split('!')[1])||null,importId:job.id,file:job.fileName,at,status:'pending'};
+      // GEN 4.5 (GPS import): the file's coordinates of THIS customer code (DC.geo.apply – a first location is set, the same point
+      // changes nothing, a point that differs from a saved location becomes a candidate to review); a job staged before this
+      // change may carry lat / lng only
+      const GE=DC()&&DC().geo,gIn=r._geo||(GE&&GE.valid(r.lat,r.lng)?{lat:+r.lat,lng:+r.lng,src:'lat/lng'}:null);
+      if(gIn&&GE){const p=GE.apply(c,gIn,{importId:job.id,file:job.fileName,at});gps[p]=(gps[p]||0)+1}else if(r._geoBad)gps.invalid++;
+      // GEN 4.5 (status import): the status of the «غير فعال» column was written above with the other fields – counted here
+      if(r._st&&r._st.to&&r.status===r._st.to&&String(c.status||'')===r._st.to)stc[r._st.to==='غير نشط'?'inactive':'active']++;
       if(r._src)c.importSource={importId:job.id,file:job.fileName,at,fields:r._src};
-      if(Number.isFinite(r.lat)&&Number.isFinite(r.lng))G4.map&&G4.map.setLocation(c.code,{lat:r.lat,lng:r.lng,accuracy:null,source:'import'},job.id,true);
     });
-    return {undo,result:{created,updated,transferred,visits,visitOverrides,refusedUnapproved:held}}},
+    return {undo,result:{created,updated,transferred,visits,visitOverrides,refusedUnapproved:held,gps,status:stc}}},
   reps(job,rows){const undo={created:[],before:[]};
     rows.forEach(r=>{let x=G4.rep(r.code);if(!x&&G4.isApprovedRep&&!G4.isApprovedRep(r.code))return;if(!x){db.reps.push({code:r.code,repCode:r.code,name:r.name,phone:r.phone,regionIds:[r.region||'UNASSIGNED'],regionId:r.region||'UNASSIGNED',sectorId:'RYD',active:true,createdAt:G4.now(),importId:job.id});undo.created.push(r.code)}
       else{undo.before.push(JSON.parse(JSON.stringify(x)));x.name=r.name;if(r.phone)x.phone=r.phone;if(r.region){x.regionIds=[r.region];x.regionId=r.region}(db.customers||[]).forEach(c=>{if(String(c.repCode)===String(x.code))c.rep=x.name})}});
@@ -5500,7 +5668,13 @@ const VERIFY={
       if(job&&job.type!=='health'&&G4.consistency){const c=G4.consistency(m,{salesOnly:true});if(c.sales&&c.sales.bad&&c.sales.bad.length)return {review:true,detail:`${m}: ${c.sales.bad.join(', ')}`.slice(0,300)}}}
       if(job&&job.result&&job.type!=='health')job.result.checkedMonths=months}
     finally{if(el)el.value=keepM;if(rp)rp.value=keepR;drawReports()}return {ok:true}},
-  customers(job){drawList();if(job.type==='customers'){const miss=DC().rowsOf(job.id).filter(r=>!C(r.code)).length;if(miss)return {review:true,detail:miss+' customers missing'}}
+  customers(job){drawList();if(job.type==='customers'){const rows=DC().rowsOf(job.id);const miss=rows.filter(r=>!C(r.code)).length;if(miss)return {review:true,detail:miss+' customers missing'}
+      // GEN 4.5 (GPS import): every coordinate of the file is on its customer – as the location or as a candidate to review
+      const GE=DC().geo;if(GE){const off=rows.filter(r=>{if(!r._geo)return false;const c=C(r.code);return !c||!(GE.same(c.geo,r._geo)||GE.same(c.geoCandidate,r._geo))}).length;
+        if(off)return {review:true,detail:'gps: '+off+' coordinates not on their customer'}}
+      // GEN 4.5 (status import): every status the file set («غير فعال» column) is the status of its customer
+      const stOff=rows.filter(r=>{if(!r._st||!r._st.to||r.status!==r._st.to)return false;const c=C(r.code);return !c||String(c.status||'نشط')!==r._st.to}).length;
+      if(stOff)return {review:true,detail:'status: '+stOff+' customers without the status of the file'}}
     if(job.type==='assign'){const bad=DC().rowsOf(job.id).filter(r=>{const c=C(r.customerCode);return !c||(r.repCode&&String(c.repCode)!==r.repCode)||(r.region&&c.regionId!==r.region)||!G4.arr('assignments').some(a=>a.customerCode===c.code&&!a.to&&String(a.repCode)===String(c.repCode))}).length;if(bad)return {review:true,detail:bad+' assignments differ'}}
     return {ok:true}},
   outstanding(job){
@@ -8439,6 +8613,26 @@ G4.settings=()=>{if(!db.g4Settings||typeof db.g4Settings!=='object')db.g4Setting
   return Object.assign({gpsThreshold:150,lowAccuracy:100,markerBy:'status',colors:{'نشط':'#16834b','غير نشط':'#bd3434','مؤرشف':'#64748b','default':'#1b426f'},
     tileUrl:'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',tileAttribution:'© OpenStreetMap contributors'},s)};
 const PALETTE=['#1b426f','#c8a34d','#16834b','#bd3434','#7c3aed','#0e7490','#b45309','#be185d','#4d7c0f','#334155'];
+// GEN 4.5 (GPS import): readable markers on every screen, one marker for customers sharing a point, the customer card popup
+(()=>{if(typeof document==='undefined'||!document.head||!document.createElement||document.getElementById('g4MapCss'))return;
+  const st=document.createElement('style');st.id='g4MapCss';st.textContent=`
+#g4MapBox{height:clamp(320px,62vh,560px)}
+.g4-mk-grp{width:30px;height:30px;box-sizing:border-box;border-radius:50%;background:var(--c,#1b426f);color:#fff;border:2px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,.35);display:grid;place-items:center;font:700 13px/1 system-ui,sans-serif;animation:g4MkIn .25s ease-out}
+.g4-mk-grp.on{box-shadow:0 0 0 3px #c8a34d,0 1px 5px rgba(0,0,0,.35)}
+.g4-popup .leaflet-popup-content{margin:10px 12px}
+.g4-pop{font-size:13px;line-height:1.45;max-width:min(300px,76vw)}
+.g4-pop-grp{font-weight:700;color:var(--n,#1b426f);margin-bottom:6px}
+.g4-pop-list{max-height:min(280px,46vh);overflow:auto;overscroll-behavior:contain}
+.g4-pop-c+.g4-pop-c{border-top:1px solid #d9e3ef;margin-top:8px;padding-top:8px}
+.g4-pop-h{font-weight:700;font-size:14px;color:var(--n,#1b426f);margin-bottom:4px}
+.g4-pop-r{display:flex;gap:10px;justify-content:space-between;align-items:baseline}.g4-pop-r span{color:#64748b;white-space:nowrap}.g4-pop-r b{font-weight:600;text-align:end;overflow-wrap:anywhere}
+.g4-pop .btn{margin-top:7px;padding:5px 10px;font-size:12px}
+.g4-map-legend{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin-top:8px}
+.g4-map-legend i{display:inline-block;width:12px;height:12px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #94a3b8;vertical-align:middle;margin-inline-end:4px}
+.g4-map-legend .g4-mk-grp{display:inline-grid;width:20px;height:20px;font-size:11px;border-width:1px;animation:none;vertical-align:middle;margin-inline-end:4px}
+@keyframes g4MkIn{from{transform:scale(.6);opacity:0}to{transform:none;opacity:1}}
+@media (max-width:600px){#g4MapBox{height:56vh}.g4-pop{max-width:60vw}}
+@media (prefers-reduced-motion:reduce){.g4-mk-grp{animation:none}}`;document.head.appendChild(st)})();
 
 // ---------------------------------------------------------------- distance and verification
 M.distance=(a,b)=>{const R=6371000,t=x=>x*Math.PI/180;const dLat=t(b.lat-a.lat),dLng=t(b.lng-a.lng);const h=Math.sin(dLat/2)**2+Math.cos(t(a.lat))*Math.cos(t(b.lat))*Math.sin(dLng/2)**2;return Math.round(2*R*Math.asin(Math.sqrt(h)))};
@@ -8544,81 +8738,193 @@ function colorOf(c,by,s){
 }
 const F=()=>renderMap.f||(renderMap.f={q:'',rep:'',reg:'',sec:'',st:'',geo:''});
 const COLS=['total','known','missing','invalid','pending','visited'];
-async function renderMap(el){
-  el=el||G4.pageBody('g4map');const s=G4.settings();const cov=M.coverage();const f=F(),T=G4.t;
-  const pct=(n,d)=>{const v=G4.ratioPercent?G4.ratioPercent(n,d):(d>0?n/d*100:null);return v==null?'—':v.toFixed(1)+'%'};
+const pctOf=(n,d)=>{const v=G4.ratioPercent?G4.ratioPercent(n,d):(d>0?n/d*100:null);return v==null?'—':v.toFixed(1)+'%'};
+const cellsOf=o=>COLS.map(k=>`<td data-n="${k}">${o[k]}</td>`).join('');
+function drillRows(cov){const T=G4.t;
+  return Object.entries(cov.bySector).map(([sid,S1])=>`<tr data-lvl="sector"><td><button class="g4-link" data-drill-sec="${esc(sid)}"><b>${esc(secName(sid))}</b></button></td>${cellsOf(S1)}</tr>`+
+    Object.entries(S1.regions).map(([rid,R1])=>`<tr data-lvl="region"><td style="padding-inline-start:18px"><button class="g4-link" data-drill-sec="${esc(sid)}" data-drill-reg="${esc(rid)}">${esc(G4.regionName(rid))}</button></td>${cellsOf(R1)}</tr>`+
+      Object.entries(R1.reps).map(([rc,P])=>`<tr data-lvl="rep"><td style="padding-inline-start:36px"><button class="g4-link" data-drill-sec="${esc(sid)}" data-drill-reg="${esc(rid)}" data-drill-rep="${esc(rc)}">${esc(rc?repLabel(rc,''):T('بدون مندوب'))}</button></td>${cellsOf(P)}</tr>`).join('')).join('')).join('');
+}
+function bindDrill(root){const f=F();
+  root.querySelectorAll('[data-drill-sec]').forEach(b=>b.onclick=()=>{f.sec=b.dataset.drillSec||'';f.reg=b.dataset.drillReg||'';f.rep=b.dataset.drillRep||'';
+    [['g4MapSec','sec'],['g4MapRep','rep'],['g4MapReg','reg']].forEach(([id,k])=>{G4.$(id).value=f[k]});drawMarkers();G4.$('g4MapNoLoc').scrollIntoView&&G4.$('g4MapNoLoc').scrollIntoView({block:'nearest'})});
+}
+// GEN 4.5 (GPS import): the figures of the open page without drawing it again (locations that arrive from another device or
+// from an import while the map is open) – the user's view, filters and typing stay as they are
+function paintCounts(){const cov=M.coverage();const set=(id,v)=>{const x=G4.$(id);if(x)x.textContent=v};
+  set('g4MapKnown',`${cov.located} / ${cov.total}`);set('g4MapPct',pctOf(cov.located,cov.total));set('g4MapVis',pctOf(cov.visited,cov.total));
+  document.querySelectorAll('#g4MapStates [data-geo-total]').forEach(x=>{const b=x.querySelector('b');if(b)b.textContent=cov.states[x.dataset.geoTotal]});
+  const body=G4.$('g4MapDrillBody');if(body){body.innerHTML=drillRows(cov);bindDrill(body)}
+}
+let liveT=null,liveWait=false,popOpen=false;
+async function renderMap(el,o){
+  o=o||{};el=el||G4.pageBody('g4map');const s=G4.settings();const cov=M.coverage();const f=F(),T=G4.t;
+  const keep=o.keepView&&map&&map.getCenter?{c:map.getCenter(),z:map.getZoom()}:null;   // a redraw keeps the user's view
+  liveWait=false;
   // status values as they are in the data (no silent mapping); the usual three first
   const statuses=[...new Set(['نشط','غير نشط','مؤرشف',...(db.customers||[]).filter(c=>G4.visible(G4.custScope(c))).map(stOf)])];
-  const cells=o=>COLS.map(k=>`<td data-n="${k}">${o[k]}</td>`).join('');
-  const drill=Object.entries(cov.bySector).map(([sid,S1])=>`<tr data-lvl="sector"><td><button class="g4-link" data-drill-sec="${esc(sid)}"><b>${esc(secName(sid))}</b></button></td>${cells(S1)}</tr>`+
-    Object.entries(S1.regions).map(([rid,R1])=>`<tr data-lvl="region"><td style="padding-inline-start:18px"><button class="g4-link" data-drill-sec="${esc(sid)}" data-drill-reg="${esc(rid)}">${esc(G4.regionName(rid))}</button></td>${cells(R1)}</tr>`+
-      Object.entries(R1.reps).map(([rc,P])=>`<tr data-lvl="rep"><td style="padding-inline-start:36px"><button class="g4-link" data-drill-sec="${esc(sid)}" data-drill-reg="${esc(rid)}" data-drill-rep="${esc(rc)}">${esc(rc?repLabel(rc,''):T('بدون مندوب'))}</button></td>${cells(P)}</tr>`).join('')).join('')).join('');
   el.innerHTML=`<div class="card"><h2>${T('خريطة العملاء والتغطية الجغرافية')}</h2>
-   <div class="g4-grid"><div class="g4-kpi"><div class="mut">${T('عملاء بموقع محدد')}</div><div class="val" id="g4MapKnown">${cov.located} / ${cov.total}</div></div><div class="g4-kpi"><div class="mut">${T('نسبة تحديد المواقع')}</div><div class="val">${pct(cov.located,cov.total)}</div></div><div class="g4-kpi"><div class="mut">${T('تغطية الزيارات هذا الشهر')}</div><div class="val">${pct(cov.visited,cov.total)}</div></div></div>
+   <div class="g4-grid"><div class="g4-kpi"><div class="mut">${T('عملاء بموقع محدد')}</div><div class="val" id="g4MapKnown">${cov.located} / ${cov.total}</div></div><div class="g4-kpi"><div class="mut">${T('نسبة تحديد المواقع')}</div><div class="val" id="g4MapPct">${pctOf(cov.located,cov.total)}</div></div><div class="g4-kpi"><div class="mut">${T('تغطية الزيارات هذا الشهر')}</div><div class="val" id="g4MapVis">${pctOf(cov.visited,cov.total)}</div></div></div>
    <p id="g4MapStates" class="g4-muted">${['known','missing','invalid','pending'].map(k=>`<span data-geo-total="${k}">${T(M.GEO[k])}: <b>${cov.states[k]}</b></span>`).join(' · ')}</p>
    <div class="g4-form" style="margin-top:8px"><div><label>${T('بحث بالاسم أو الكود')}</label><input id="g4MapQ" value="${esc(f.q)}"></div><div><label>${T('القطاع')}</label><select id="g4MapSec"><option value="">${T('الكل')}</option>${Object.keys(cov.bySector).concat((G4.sectors?G4.sectors():[]).map(x=>x.id)).filter((v,i,a)=>a.indexOf(v)===i).map(id=>`<option value="${esc(id)}">${esc(secName(id))}</option>`).join('')}</select></div><div><label>${T('المندوب')}</label><select id="g4MapRep"><option value="">${T('الكل')}</option>${G4.repOptions('',true)}</select></div><div><label>${T('المنطقة')}</label><select id="g4MapReg"><option value="">${T('الكل')}</option>${G4.regionOptions('',true)}</select></div><div><label>${T('الحالة')}</label><select id="g4MapSt"><option value="">${T('الكل')}</option>${statuses.map(v=>`<option value="${esc(v)}">${esc(T(v))}</option>`).join('')}</select></div><div><label>${T('حالة الإحداثي')}</label><select id="g4MapGeo"><option value="">${T('الكل')}</option>${['known','missing','invalid','pending'].map(k=>`<option value="${k}">${T(M.GEO[k])}</option>`).join('')}</select></div><div><label>${T('لون العلامة حسب')}</label><select id="g4MapBy"><option value="status">${T('الحالة')}</option><option value="rep">${T('المندوب')}</option><option value="region">${T('المنطقة')}</option></select></div></div>
-   <div id="g4MapBox" style="height:460px;border-radius:12px;border:1px solid var(--line);margin-top:10px;z-index:0"></div>
+   <div id="g4MapBox" style="border-radius:12px;border:1px solid var(--line);margin-top:10px;z-index:0"></div>
+   <div id="g4MapLegend" class="g4-muted g4-map-legend"></div>
    <div id="g4MapPick" class="notice" hidden></div>
+   <div id="g4MapReviewWrap" hidden><h3>${T('مواقع من ملف مختلفة عن الموقع المحفوظ – بانتظار المراجعة')} <small id="g4MapReviewN" class="g4-muted"></small></h3><p class="g4-muted">${T('الموقع المحفوظ لا يتغير حتى يعتمد شخص مخوّل الموقع الجديد.')}</p><div class="tablewrap" style="max-height:300px"><table><thead><tr><th>${T('الكود')}</th><th>${T('العميل')}</th><th>${T('الموقع المحفوظ')}</th><th>${T('الموقع في الملف')}</th><th>${T('المسافة')}</th><th></th></tr></thead><tbody id="g4MapReview"></tbody></table></div></div>
    <h3>${T('عملاء بدون موقع صالح')} <small id="g4MapNoLocN" class="g4-muted"></small></h3><div class="tablewrap" style="max-height:360px"><table><thead><tr><th>${T('الكود')}</th><th>${T('العميل')}</th><th>${T('المندوب')}</th><th>${T('حالة الإحداثي')}</th><th></th></tr></thead><tbody id="g4MapNoLoc"></tbody></table></div>
-   <h3>${T('التغطية: القطاع ← المنطقة ← المندوب')}</h3><div class="tablewrap"><table id="g4MapDrill"><thead><tr><th></th><th>${T('العملاء')}</th><th>${T('موقع صالح')}</th><th>${T('بدون موقع')}</th><th>${T('إحداثيات غير صالحة')}</th><th>${T('مرشّح بانتظار التحقق')}</th><th>${T('تمت زيارتهم هذا الشهر')}</th></tr></thead><tbody>${drill}</tbody></table></div>
-   <p class="g4-muted">${T('أعلى كثافة عملاء')}: ${cov.dense.map(([k,n])=>esc(k)+' ('+n+')').join(' · ')||'—'}. ${T('لا يوجد تتبع مستمر للمناديب: الموقع يُقرأ فقط عند الضغط على زر.')} ${T('الإحداثي المرشّح من الملف لا يظهر على الخريطة قبل أن يعتمده شخص.')}</p></div>`;
+   <h3>${T('التغطية: القطاع ← المنطقة ← المندوب')}</h3><div class="tablewrap"><table id="g4MapDrill"><thead><tr><th></th><th>${T('العملاء')}</th><th>${T('موقع صالح')}</th><th>${T('بدون موقع')}</th><th>${T('إحداثيات غير صالحة')}</th><th>${T('مرشّح بانتظار التحقق')}</th><th>${T('تمت زيارتهم هذا الشهر')}</th></tr></thead><tbody id="g4MapDrillBody">${drillRows(cov)}</tbody></table></div>
+   <p class="g4-muted">${T('أعلى كثافة عملاء')}: ${cov.dense.map(([k,n])=>esc(k)+' ('+n+')').join(' · ')||'—'}. ${T('لا يوجد تتبع مستمر للمناديب: الموقع يُقرأ فقط عند الضغط على زر.')} ${T('إحداثيات ملف العملاء تُربط بكود العميل وتظهر على الخريطة بعد اعتماد الاستيراد؛ الإحداثي المختلف عن موقع محفوظ ينتظر المراجعة ولا يغيّر الموقع الحالي.')}</p></div>`;
   G4.$('g4MapBy').value=s.markerBy;
   [['g4MapSec','sec'],['g4MapRep','rep'],['g4MapReg','reg'],['g4MapSt','st'],['g4MapGeo','geo']].forEach(([id,k])=>{G4.$(id).value=f[k]||''});
   const read=()=>{f.q=G4.$('g4MapQ').value;f.sec=G4.$('g4MapSec').value;f.rep=G4.$('g4MapRep').value;f.reg=G4.$('g4MapReg').value;f.st=G4.$('g4MapSt').value;f.geo=G4.$('g4MapGeo').value};
   const draw=()=>{read();drawMarkers()};['g4MapQ','g4MapSec','g4MapRep','g4MapReg','g4MapSt','g4MapGeo','g4MapBy'].forEach(id=>G4.$(id)[id==='g4MapQ'?'oninput':'onchange']=draw);
-  el.querySelectorAll('[data-drill-sec]').forEach(b=>b.onclick=()=>{f.sec=b.dataset.drillSec||'';f.reg=b.dataset.drillReg||'';f.rep=b.dataset.drillRep||'';
-    [['g4MapSec','sec'],['g4MapRep','rep'],['g4MapReg','reg']].forEach(([id,k])=>{G4.$(id).value=f[k]});drawMarkers();G4.$('g4MapNoLoc').scrollIntoView&&G4.$('g4MapNoLoc').scrollIntoView({block:'nearest'})});
-  drawNoLoc();
+  bindDrill(el);
+  drawNoLoc();drawReview();paintLegend(M.groups(filtered()));
   try{L=await loadLeaflet()}catch(e){G4.$('g4MapBox').innerHTML=`<div class="notice">${esc(e.message)}</div>`;return}
   if(!G4.$('g4MapBox'))return;
-  map=L.map('g4MapBox').setView([24.7136,46.6753],10);
+  if(map){try{map.remove()}catch(e){}map=null;layer=null}   // the previous map's box is gone with the old page – free it
+  popOpen=false;
+  map=L.map('g4MapBox').setView(keep?keep.c:[24.7136,46.6753],keep?keep.z:10);
   L.tileLayer(s.tileUrl,{attribution:s.tileAttribution,maxZoom:19}).addTo(map);
   layer=L.layerGroup().addTo(map);
   map.on('click',e=>{if(!pick)return;const code=pick;pick=null;G4.$('g4MapPick').hidden=true;M.submit(code,{lat:+e.latlng.lat.toFixed(6),lng:+e.latlng.lng.toFixed(6),accuracy:null,source:'map'});renderMap()});
-  drawMarkers();
+  // the customer card in a popup: its buttons are wired when it opens (no inline script with a customer code in it)
+  map.on('popupopen',e=>{popOpen=true;const box=e.popup&&e.popup.getElement&&e.popup.getElement();if(box)box.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>M.openCustomer(b.dataset.open))});
+  map.on('popupclose',()=>{popOpen=false;if(liveWait){liveWait=false;setTimeout(()=>M.live(),60)}});
+  drawMarkers({fit:!keep});
 }
 function filtered(){
   const f=F(),q=(f.q||'').trim().toLowerCase();
   return (db.customers||[]).filter(c=>G4.visible(G4.custScope(c))&&(!f.rep||String(c.repCode)===f.rep)&&(!f.reg||(c.regionId||'UNASSIGNED')===f.reg)&&(!f.sec||secOf(c)===f.sec)
-    &&(!f.st||stOf(c)===f.st)&&(!f.geo||M.geoState(c)===f.geo)&&(!q||searchHas(c.name+' '+c.code,q)));
+    &&(!f.st||stOf(c)===f.st)&&(!f.geo||M.geoState(c)===f.geo)&&(!q||searchHas(c.name+' '+(c.nameEn||'')+' '+c.code,q)));
 }
 M.filtered=filtered;M.filters=()=>F();   // the map's current filters (q, sec, rep, reg, st, geo)
-function drawMarkers(){
-  drawNoLoc();if(!map||!layer)return;layer.clearLayers();
-  const s=G4.settings(),by=G4.$('g4MapBy').value,pts=[];
-  filtered().filter(c=>M.geoState(c)==='known').forEach(c=>{
-    const col=colorOf(c,by,s),la=Number(c.geo.lat),ln=Number(c.geo.lng);pts.push([la,ln]);
-    L.circleMarker([la,ln],{radius:7,color:'#fff',weight:2,fillColor:col,fillOpacity:.95}).addTo(layer)
-     .bindPopup(`<b>${esc(c.name)}</b><br>${esc(c.code)}<br>${esc(G4.rep(c.repCode)?.name||c.repCode)} · ${esc(G4.regionName(c.regionId||'UNASSIGNED'))}<br>${G4.t('المصدر')}: ${esc(G4.t(c.geo.source))}<br><button class="btn" onclick="G4.map.openCustomer('${esc(c.code)}')">${G4.t('فتح ملف العميل')}</button>`);
-  });
-  if(pts.length)map.fitBounds(pts,{maxZoom:14,padding:[20,20]});
+// GEN 4.5 (GPS import): ONE marker per point. Customers at exactly the same coordinates (7 decimals ≈ 1 cm) share one marker
+// that shows their number and lists every one of them – no customer is merged, hidden or dropped. Every marker carries the
+// customer CODES it stands for; its card is built from those customer records when it opens (never from a name or a row).
+M.groupKey=(lat,lng)=>Math.round(Number(lat)*1e7)+','+Math.round(Number(lng)*1e7);
+M.sameLL=(a,b)=>!!a&&!!b&&M.validLL(a.lat,a.lng)&&M.validLL(b.lat,b.lng)&&M.groupKey(a.lat,a.lng)===M.groupKey(b.lat,b.lng);
+M.groups=list=>{const by=new Map();(list||filtered()).forEach(c=>{if(!c||M.geoState(c)!=='known')return;const la=Number(c.geo.lat),ln=Number(c.geo.lng),k=M.groupKey(la,ln);
+  let g=by.get(k);if(!g)by.set(k,g={key:k,lat:la,lng:ln,codes:[]});const code=String(c.code);if(!g.codes.includes(code))g.codes.push(code)});return [...by.values()]};
+M.markers=()=>layer?layer.getLayers().map(l=>{const p=l.getLatLng();return {lat:p.lat,lng:p.lng,key:l.options.g4key,codes:(l.options.g4codes||[]).slice()}}):[];
+M.SRC={import:'ملف العملاء (استيراد معتمد)','file-candidate':'من ملف – اعتمده شخص',manual:'إدخال يدوي',map:'تحديد على الخريطة',device:'موقع الجهاز'};
+const srcText=g=>{if(!g)return '';const T=G4.t;const at=String(g.src||'').split('!');
+  return [T(M.SRC[g.source]||g.source||''),g.file||'',at[0]&&at[1]?T('ورقة')+' '+String(at[0]).trim()+' · '+T('صف')+' '+at[1]:''].filter(Boolean).join(' · ')};
+const hasArabic=t=>/[؀-ۿ]/.test(String(t||''));
+// the card of a marker: only the values the record has (an empty value is left out – never shown as «0» or a made-up text)
+M.popupHtml=codes=>{const T=G4.t;const cs=(codes||[]).map(x=>C(x)).filter(Boolean);
+  if(!cs.length)return `<div class="g4-pop">${esc(T('العميل غير موجود'))}</div>`;
+  // ltr: coordinates keep their «lat, lng» order inside the Arabic card
+  const row=(f,label,val,ltr)=>val==null||String(val).trim()===''?'':`<div class="g4-pop-r" data-f="${f}"><span>${esc(T(label))}</span><b${ltr?' dir="ltr"':''}>${esc(val)}</b></div>`;
+  const one=c=>{const g=c.geo||{},rp=G4.rep?G4.rep(c.repCode):null,ar=hasArabic(c.name)?c.name:'',en=c.nameEn||(!ar&&c.name?c.name:'');
+    const k=c.geoCandidate&&c.geoCandidate.status==='pending'&&!M.sameLL(c.geoCandidate,g)?c.geoCandidate:null;
+    return `<div class="g4-pop-c" data-pop-code="${esc(c.code)}"><div class="g4-pop-h">${esc(c.name||c.code)}</div>`+
+      row('code','كود العميل',c.code)+row('nameAr','الاسم بالعربي',ar)+row('nameEn','الاسم بالإنجليزي',en)+
+      row('rep','المندوب',c.repCode!=null&&String(c.repCode)!==''?String(c.repCode)+(rp&&rp.name?' · '+rp.name:''):'')+
+      row('region','المنطقة',c.regionId&&c.regionId!=='UNASSIGNED'?G4.regionName(c.regionId):T('غير محددة'))+row('status','الحالة',T(stOf(c)))+
+      row('phone','الهاتف',c.phone||c.customerPhone||'')+row('ll','الإحداثيات',`${Number(g.lat)}, ${Number(g.lng)}`,true)+row('src','مصدر الموقع',srcText(g))+
+      (k?row('cand','موقع مختلف من ملف بانتظار المراجعة',`${k.lat}, ${k.lng}`,true):'')+
+      `<button type="button" class="btn" data-open="${esc(c.code)}">${esc(T('فتح ملف العميل'))}</button></div>`};
+  return `<div class="g4-pop">${cs.length>1?`<div class="g4-pop-grp" data-pop-n="${cs.length}">📍 ${esc(T('عملاء في نفس الموقع'))}: ${cs.length}</div>`:''}<div class="g4-pop-list">${cs.map(one).join('')}</div></div>`};
+function paintLegend(groups){const el=G4.$('g4MapLegend');if(!el)return;const T=G4.t,s=G4.settings(),by=(G4.$('g4MapBy')||{}).value||s.markerBy;
+  const onMap=groups.reduce((n,g)=>n+g.codes.length,0),shared=groups.filter(g=>g.codes.length>1).length;
+  const noLoc=filtered().filter(c=>!c.archived&&M.geoState(c)!=='known').length;
+  const keys=by==='status'?Object.entries(s.colors).filter(([k])=>k!=='default').map(([k,v])=>`<span><i style="background:${esc(v)}"></i>${esc(T(k))}</span>`).join(''):'';
+  el.innerHTML=`${keys}<span><span class="g4-mk-grp" style="--c:#1b426f">2</span>${esc(T('رقم = عملاء في نفس النقطة'))}</span>`+
+    `<span>${esc(T('على الخريطة'))}: <b data-lg="onmap">${onMap}</b> ${esc(T('عميل'))} · <b data-lg="points">${groups.length}</b> ${esc(T('نقطة'))}</span>`+
+    `<span>${esc(T('نقاط مشتركة'))}: <b data-lg="shared">${shared}</b></span><span>${esc(T('بدون موقع صالح (القائمة بالأسفل)'))}: <b data-lg="noloc">${noLoc}</b></span>`}
+function drawMarkers(o){
+  o=o||{};drawNoLoc();drawReview();const groups=M.groups(filtered());paintLegend(groups);
+  if(!map||!layer)return;layer.clearLayers();
+  const s=G4.settings(),by=(G4.$('g4MapBy')||{}).value||s.markerBy,pts=[];
+  groups.forEach(g=>{const cs=g.codes.map(x=>C(x)).filter(Boolean);if(!cs.length)return;
+    const cols=[...new Set(cs.map(c=>colorOf(c,by,s)))],col=cols.length===1?cols[0]:'#1b426f';
+    const mk=g.codes.length>1
+      ?L.marker([g.lat,g.lng],{icon:L.divIcon({className:'g4-mk-grp-w',html:`<div class="g4-mk-grp" style="--c:${esc(col)}">${g.codes.length}</div>`,iconSize:[30,30],iconAnchor:[15,15],popupAnchor:[0,-12]}),title:g.codes.join(' · '),alt:g.codes.join(' · '),riseOnHover:true})
+      :L.circleMarker([g.lat,g.lng],{radius:8,color:'#fff',weight:2,fillColor:col,fillOpacity:.95,className:'g4-mk'});
+    mk.options.g4codes=g.codes.slice();mk.options.g4key=g.key;
+    mk.bindPopup(()=>M.popupHtml(mk.options.g4codes),{maxWidth:320,minWidth:180,autoPanPaddingTopLeft:[48,16],autoPanPaddingBottomRight:[12,16],className:'g4-popup'});   // the card stays clear of the zoom buttons
+    // the chosen marker stands out while its card is open
+    mk.on('popupopen',()=>{if(mk.setStyle)mk.setStyle({color:'#c8a34d',weight:4});else{const x=mk.getElement&&mk.getElement();const d=x&&x.querySelector('.g4-mk-grp');if(d)d.classList.add('on')}});
+    mk.on('popupclose',()=>{if(mk.setStyle)mk.setStyle({color:'#fff',weight:2});else{const x=mk.getElement&&mk.getElement();const d=x&&x.querySelector('.g4-mk-grp');if(d)d.classList.remove('on')}});
+    mk.addTo(layer);pts.push([g.lat,g.lng]);
+    // the marker's element names its customer codes (one link from the drawing to the records)
+    const el=mk.getElement&&mk.getElement();if(el){el.setAttribute('data-g4codes',g.codes.join(' '));el.setAttribute('data-g4key',g.key)}});
+  if(pts.length&&o.fit!==false)map.fitBounds(pts,{maxZoom:14,padding:[24,24]});
 }
 // a candidate read from a file becomes the customer's location only by a person's explicit action (same path as any
 // location entry: direct when allowed, otherwise a location request for approval), and the decision is audited
 M.acceptCandidate=code=>{const c=C(code);if(!c||!c.geoCandidate||c.geoCandidate.status!=='pending')return false;const g=c.geoCandidate;
   if(!M.validLL(g.lat,g.lng)){alert(G4.t('الإحداثي المرشّح غير صالح – أدخل الموقع يدويًا.'));return false}
-  if(!confirm(G4.t('اعتماد الإحداثي المرشّح كموقع العميل؟')+`\n${g.lat}, ${g.lng} · ${g.file||''} ${String(g.sheet||'').trim()}${g.row?':'+g.row:''}`))return false;
+  if(!confirm(G4.t('اعتماد الإحداثي المرشّح كموقع العميل؟')+`\n\u2066${g.lat}, ${g.lng}\u2069 · ${g.file||''} ${String(g.sheet||'').trim()}${g.row?':'+g.row:''}`))return false;
   M.submit(code,{lat:+g.lat,lng:+g.lng,accuracy:null,source:'file-candidate'});
   const now=C(code);
   if(now&&now.geo&&Number(now.geo.lat)===Number(g.lat)&&Number(now.geo.lng)===Number(g.lng)){
     now.geoCandidate=Object.assign({},g,{status:'accepted',acceptedBy:G4.email(),acceptedAt:G4.now()});
     G4.audit('accept','geo-candidate',code,{lat:g.lat,lng:g.lng,importId:g.importId||null,file:g.file||null});G4.save('geo-candidate')}
-  if(G4.currentPage&&G4.currentPage()==='g4map')renderMap();return true};
+  if(G4.currentPage&&G4.currentPage()==='g4map')renderMap(null,{keepView:true});return true};
+// GEN 4.5 (GPS import): keep the saved location – the file's different coordinate is closed as «rejected» (audited) and the
+// same coordinate in a later file is not raised again
+M.keepSaved=code=>{const c=C(code);if(!c||!c.geoCandidate||c.geoCandidate.status!=='pending')return false;const sc=G4.custScope(c);
+  if(!(G4.can('locations','approve',sc)||G4.can('locations','edit',sc))){if(G4.require)G4.require('locations','approve',sc);return false}
+  const k=c.geoCandidate;if(!confirm(G4.t('إبقاء الموقع المحفوظ وتجاهل الإحداثي الوارد من الملف؟')+`\n\u2066${k.lat}, ${k.lng}\u2069 · ${k.file||''}`))return false;
+  c.geoCandidate=Object.assign({},k,{status:'rejected',rejectedBy:G4.email(),rejectedAt:G4.now()});
+  G4.audit('reject','geo-candidate',code,{lat:k.lat,lng:k.lng,importId:k.importId||null,file:k.file||null});G4.save('geo-candidate');
+  if(G4.currentPage&&G4.currentPage()==='g4map')renderMap(null,{keepView:true});return true};
 function drawNoLoc(){
   const box=G4.$('g4MapNoLoc');if(!box)return;const list=filtered().filter(c=>!c.archived&&M.geoState(c)!=='known');   // GEN 4.5 (P6): the whole list
   const cnt={missing:0,invalid:0,pending:0};list.forEach(c=>cnt[M.geoState(c)]++);
   const N=G4.$('g4MapNoLocN');if(N)N.innerHTML=`${list.length} · ${['missing','invalid','pending'].map(k=>`<span data-geo-n="${k}">${G4.t(M.GEO[k])}: ${cnt[k]}</span>`).join(' · ')}`;
   box.innerHTML=list.map(c=>{const st=M.geoState(c),can=G4.can('locations','add',G4.custScope(c));
-    const info=st==='invalid'?`${esc(String(c.geo.lat))}, ${esc(String(c.geo.lng))}`:st==='pending'?`${esc(c.geoCandidate.lat)}, ${esc(c.geoCandidate.lng)} · ${esc(String(c.geoCandidate.sheet||c.geoCandidate.file||'').trim())}${c.geoCandidate.row?':'+esc(c.geoCandidate.row):''}`:'';
-    return `<tr data-noloc="${esc(c.code)}" data-geo="${st}"><td><button class="g4-link" data-open="${esc(c.code)}">${esc(c.code)}</button></td><td>${esc(c.name)}</td><td>${esc(repLabel(c.repCode,c.rep))}</td><td>${G4.t(M.GEO[st])}${info?`<div class="g4-muted">${info}</div>`:''}</td><td>${can?`${st==='pending'?`<button class="btn" data-cand="${esc(c.code)}">${G4.t('اعتماد الإحداثي المرشّح')}</button> `:''}<button class="btn alt" data-here="${esc(c.code)}">${G4.t('موقعي الحالي')}</button> <button class="btn alt" data-pick="${esc(c.code)}">${G4.t('تحديد على الخريطة')}</button> <button class="btn alt" data-type="${esc(c.code)}">${G4.t('إدخال يدوي')}</button>`:''}</td></tr>`}).join('')||`<tr><td colspan="5">${G4.t('كل العملاء لديهم موقع.')}</td></tr>`;
+    const cand=c.geoCandidate&&c.geoCandidate.status==='pending'?c.geoCandidate:null;   // GEN 4.5 (GPS import): also next to invalid coordinates
+    const info=[st==='invalid'?`<span dir="ltr">${esc(String(c.geo.lat))}, ${esc(String(c.geo.lng))}</span>`:'',cand?`${st==='invalid'?G4.t('من الملف')+': ':''}<span dir="ltr">${esc(cand.lat)}, ${esc(cand.lng)}</span> · ${esc(String(cand.sheet||cand.file||'').trim())}${cand.row?':'+esc(cand.row):''}`:''].filter(Boolean).join('<br>');
+    return `<tr data-noloc="${esc(c.code)}" data-geo="${st}"><td><button class="g4-link" data-open="${esc(c.code)}">${esc(c.code)}</button></td><td>${esc(c.name)}</td><td>${esc(repLabel(c.repCode,c.rep))}</td><td>${G4.t(M.GEO[st])}${info?`<div class="g4-muted">${info}</div>`:''}</td><td>${can?`${cand?`<button class="btn" data-cand="${esc(c.code)}">${G4.t('اعتماد الإحداثي المرشّح')}</button> `:''}<button class="btn alt" data-here="${esc(c.code)}">${G4.t('موقعي الحالي')}</button> <button class="btn alt" data-pick="${esc(c.code)}">${G4.t('تحديد على الخريطة')}</button> <button class="btn alt" data-type="${esc(c.code)}">${G4.t('إدخال يدوي')}</button>`:''}</td></tr>`}).join('')||`<tr><td colspan="5">${G4.t('كل العملاء لديهم موقع.')}</td></tr>`;
   box.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>M.openCustomer(b.dataset.open));
   box.querySelectorAll('[data-cand]').forEach(b=>b.onclick=()=>M.acceptCandidate(b.dataset.cand));
   box.querySelectorAll('[data-here]').forEach(b=>b.onclick=async()=>{const cap=await M.capture();if(cap.error)return G4.toast(G4.t(M.STATUS[cap.error]),'bad');M.submit(b.dataset.here,{...cap,source:'device'});renderMap()});
   box.querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>{pick=b.dataset.pick;const n=G4.$('g4MapPick');n.hidden=false;n.textContent=G4.t('اضغط على الخريطة لتحديد موقع')+' '+(C(pick)?.name||pick);G4.$('g4MapBox').scrollIntoView({behavior:'smooth'})});
-  box.querySelectorAll('[data-type]').forEach(b=>b.onclick=()=>{const v=prompt(G4.t('اكتب الإحداثيات: خط العرض, خط الطول (مثال 24.7136, 46.6753) أو الصق رابط خرائط Google'));if(!v)return;const m=v.match(/(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/);if(!m)return alert(G4.t('لم أتعرف على الإحداثيات.'));M.submit(b.dataset.type,{lat:+m[1],lng:+m[2],accuracy:null,source:'manual'});renderMap()});
+  // GEN 4.5 (GPS import): the typed value is read by the same reader as the customer file («(24.55, 46.51)», Arabic digits …)
+  box.querySelectorAll('[data-type]').forEach(b=>b.onclick=()=>{const v=prompt(G4.t('اكتب الإحداثيات: خط العرض, خط الطول (مثال 24.7136, 46.6753) أو الصق رابط خرائط Google'));if(!v)return;
+    const p=G4.dc&&G4.dc.geo?G4.dc.geo.parse(String(v)):null;const m=p&&p.ok?[v,p.lat,p.lng]:v.match(/(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/);
+    if(!m||!M.validLL(+m[1],+m[2]))return alert(G4.t('لم أتعرف على الإحداثيات.')+(p&&!p.ok&&G4.dc.geo.REASON[p.reason]?' – '+G4.t(G4.dc.geo.REASON[p.reason]):''));
+    M.submit(b.dataset.type,{lat:+m[1],lng:+m[2],accuracy:null,source:'manual'});renderMap()});
 }
+// GEN 4.5 (GPS import): a coordinate of a customer file that differs from a SAVED location waits here; the saved location
+// stays until an authorized person takes the new one (same path as any location change) or keeps the saved one
+function drawReview(){const box=G4.$('g4MapReview');if(!box)return;const T=G4.t;
+  const list=filtered().filter(c=>!c.archived&&M.geoState(c)==='known'&&c.geoCandidate&&c.geoCandidate.status==='pending'&&!M.sameLL(c.geo,c.geoCandidate));
+  const w=G4.$('g4MapReviewWrap');if(w)w.hidden=!list.length;const N=G4.$('g4MapReviewN');if(N)N.textContent=String(list.length);
+  box.innerHTML=list.map(c=>{const g=c.geo,k=c.geoCandidate,sc=G4.custScope(c);
+    const can=G4.can('locations','add',sc)||G4.can('locations','approve',sc),keepOk=G4.can('locations','approve',sc)||G4.can('locations','edit',sc);
+    const d=M.validLL(k.lat,k.lng)?M.distance({lat:Number(g.lat),lng:Number(g.lng)},{lat:Number(k.lat),lng:Number(k.lng)}):null;
+    return `<tr data-review="${esc(c.code)}"><td><button class="g4-link" data-open="${esc(c.code)}">${esc(c.code)}</button></td><td>${esc(c.name)}</td><td><span dir="ltr">${esc(String(g.lat))}, ${esc(String(g.lng))}</span><div class="g4-muted">${esc(srcText(g))}</div></td>`+
+      `<td><span dir="ltr">${esc(String(k.lat))}, ${esc(String(k.lng))}</span><div class="g4-muted">${esc([k.file||'',String(k.sheet||'').trim()+(k.row?':'+k.row:'')].filter(Boolean).join(' · '))}</div></td><td>${d==null?'—':esc(d)+' m'}</td>`+
+      `<td>${can?`<button class="btn" data-cand="${esc(c.code)}">${T('اعتماد الموقع الجديد')}</button> `:''}${keepOk?`<button class="btn alt" data-keep="${esc(c.code)}">${T('إبقاء الموقع المحفوظ')}</button>`:''}</td></tr>`}).join('');
+  box.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>M.openCustomer(b.dataset.open));
+  box.querySelectorAll('[data-cand]').forEach(b=>b.onclick=()=>M.acceptCandidate(b.dataset.cand));
+  box.querySelectorAll('[data-keep]').forEach(b=>b.onclick=()=>M.keepSaved(b.dataset.keep));
+}
+// GEN 4.5 (GPS import): the open map follows the data – figures, lists and markers are drawn again WITHOUT moving the view;
+// while a customer card is open or a location is being picked, the redraw waits until it is closed
+M.live=()=>{if(!G4.currentPage||G4.currentPage()!=='g4map'||!G4.$('g4MapBox'))return false;
+  if(popOpen||pick){liveWait=true;return false}
+  paintCounts();drawMarkers({fit:false});return true};
+// «show on the map» (customer card): the map opens with every filter cleared and the customer's marker opened
+M.focus=code=>{code=String(code);Object.assign(F(),{q:'',sec:'',rep:'',reg:'',st:'',geo:''});G4.go('g4map');const t0=Date.now();
+  const find=()=>layer&&layer.getLayers().find(l=>(l.options.g4codes||[]).includes(code));
+  const tick=()=>{const mk=find();
+    if(mk&&map){try{map.invalidateSize({pan:false})}catch(e){}
+      // the card opens once the map has stopped moving: its distance from the zoom buttons (autoPan) is measured on the final
+      // view, not during the zoom animation (a phone screen showed it over the buttons); a redraw meanwhile → the new marker
+      const ll=mk.getLatLng(),z=Math.max(map.getZoom(),16);let done=false;
+      const open=()=>{if(done)return;done=true;const m=layer.hasLayer(mk)?mk:find();if(m)m.openPopup()};
+      const at=map.latLngToContainerPoint(ll),mid=map.getSize().divideBy(2);
+      if(map.getZoom()===z&&at.distanceTo(mid)<1)open();else{map.once('moveend',open);map.setView(ll,z);setTimeout(open,1500)}
+      return}
+    if(Date.now()-t0<10000)setTimeout(tick,250)};setTimeout(tick,250)};
 M.openCustomer=code=>{G4.go('customers');setTimeout(()=>{try{openC(code)}catch(e){}},50)};
-M.refresh=()=>{if(G4.currentPage()==='g4map')drawMarkers()};
+M.refresh=()=>M.live();   // GEN 4.5 (GPS import): after an import – figures, lists and markers, the view stays
+if(typeof window!=='undefined'&&window.addEventListener)window.addEventListener('marami:remote',()=>{clearTimeout(liveT);liveT=setTimeout(()=>{try{M.live()}catch(e){G4.logError&&G4.logError(e,'map-live')}},400)});
 })();
 
 </script>
@@ -10765,7 +11071,11 @@ V.cardHtml=c=>{const e=V.effective(c),can=V.canEdit(c),imp=c.visitPlan,man=c.vis
   const legacy=String(c.visitDays||'').trim()?`<div class="g4-muted">${T('ملاحظة أيام الزيارة (النص القديم)')}: ${esc(c.visitDays)}</div>`:'';
   const ind=(c.sourceIndicators||[]).length?`<div class="notice" id="g4CustIndicators">${T('مؤشرات من ملف العملاء (لا تغيّر الحالة)')}: ${c.sourceIndicators.map(x=>esc(x.label+(x.value?' = '+x.value:'')+' ['+String(x.sheet||'').trim()+':'+x.row+'] '+(x.file||''))).join('، ')}</div>`:'';
   const unc=(c.unclassifiedFields||[]).length?`<div class="g4-muted" id="g4CustUnclassified">${T('أعمدة غير مصنفة من الملف')}: ${c.unclassifiedFields.map(x=>esc(x.header+' = '+x.value)).join('، ')}</div>`:'';
-  const geo=c.geoCandidate&&c.geoCandidate.status==='pending'?`<div class="g4-muted" id="g4CustGeoCand">${T('إحداثيات من الملف بانتظار التحقق')}: ${esc(c.geoCandidate.lat)}, ${esc(c.geoCandidate.lng)} (${esc(String(c.geoCandidate.sheet||'').trim())}${c.geoCandidate.row?':'+esc(c.geoCandidate.row):''})</div>`:'';
+  // GEN 4.5 (GPS import): the customer's place on the map (or that it has none) and a way to see it there
+  const gs=G4.map&&G4.map.geoState?G4.map.geoState(c):'',gsrc=c.geo&&G4.map&&G4.map.SRC?T(G4.map.SRC[c.geo.source]||c.geo.source||''):'';
+  const loc=gs==='known'?`<div class="g4-muted" id="g4CustGeo" data-geo="known">📍 ${T('الموقع على الخريطة')}: <span dir="ltr">${esc(Number(c.geo.lat))}, ${esc(Number(c.geo.lng))}</span>${gsrc?' · '+esc(gsrc):''} <button type="button" class="g4-link" id="g4CustShowMap" data-showmap="${esc(c.code)}">${T('عرض على الخريطة')}</button></div>`
+    :gs?`<div class="g4-muted" id="g4CustGeo" data-geo="${esc(gs)}">📍 ${T(G4.map.GEO[gs]||gs)}</div>`:'';
+  const geo=loc+(c.geoCandidate&&c.geoCandidate.status==='pending'?`<div class="g4-muted" id="g4CustGeoCand">${T('إحداثيات من الملف بانتظار التحقق')}: ${esc(c.geoCandidate.lat)}, ${esc(c.geoCandidate.lng)} (${esc(String(c.geoCandidate.sheet||'').trim())}${c.geoCandidate.row?':'+esc(c.geoCandidate.row):''})</div>`:'');
   const editor=can?`<div class="g4-actions" style="flex-wrap:wrap">${V.DAYS.map(d=>`<label style="margin-inline-end:8px"><input type="checkbox" data-vedit="${d}" ${e&&e.days[d]===1?'checked':''}> ${esc(T(V.AR[d]))}</label>`).join('')}
      <label>${T('التكرار')} <input type="number" min="1" max="8" id="g4VisitFreq" style="width:70px" value="${e&&e.frequency!=null?esc(e.frequency):''}"></label>
      <label>${T('أسبوع البداية')} <input type="number" min="1" max="8" id="g4VisitStart" style="width:70px" value="${e&&e.startWeek!=null?esc(e.startWeek):''}"></label>
@@ -11108,6 +11418,83 @@ if(H&&typeof H.checks==='function'&&G4.map&&G4.map.geoState){const base=H.checks
       items:bad.slice(0,200).map(c=>`${c.code} · ${c.name||''} · ${String(c.geo&&c.geo.lat)}, ${String(c.geo&&c.geo.lng)}`),go:'g4map'})}
   catch(e){G4.logError&&G4.logError(e,'health-p6')}
   return out}}
+})();
+</script>
+<script type="text/x-marami-deferred">
+// ===== MARAMI GEN 4.5 (GPS import) – customer GPS locations from the customer file: English texts, «show on the map» (display only) =====
+(function(){
+'use strict';
+// only texts that have no translation yet (an existing translation of a common word is never replaced)
+const D=G4.DICT||{},add=o=>{const n={};Object.keys(o).forEach(k=>{if(!(k in D))n[k]=o[k]});if(G4.dict)G4.dict(n)};
+add({'صيغة إحداثيات غير مفهومة':'Coordinates in a format that cannot be read',
+  'خارج النطاق (خط العرض بين −90 و90 وخط الطول بين −180 و180) – ربما معكوسان':'Out of range (latitude −90…90, longitude −180…180) – maybe swapped',
+  '0,0 ليس موقعًا':'0,0 is not a location','قيمة واحدة فقط بدل خط العرض وخط الطول':'Only one value instead of latitude and longitude',
+  'إحداثيات مختلفة لنفس العميل في نفس الصف':'Different coordinates for the same customer in the same row',
+  'موقع GPS جديد – يظهر على الخريطة بعد اعتماد الاستيراد':'New GPS location – shown on the map once the import is approved',
+  'موقع GPS مطابق للمحفوظ – بدون تغيير':'GPS location same as the saved one – no change',
+  'موقع GPS مختلف عن الموقع المحفوظ – يُحفظ للمراجعة ولا يغيّر الموقع الحالي':'GPS location differs from the saved one – kept for review, the current location does not change',
+  'نفس الإحداثي ينتظر المراجعة من قبل – بدون تغيير':'The same coordinates already wait for review – no change',
+  'هذا الإحداثي رُوجع من قبل وأُبقي الموقع المحفوظ – بدون تغيير':'These coordinates were reviewed before and the saved location was kept – no change',
+  'عمودا خط العرض وخط الطول غير صالحين – استُخدم عمود الموقع':'Latitude / longitude columns not valid – the location column was used','المحفوظ':'Saved',
+  'الإحداثي خارج نطاق المملكة – تحقق (ربما خط العرض وخط الطول معكوسان)':'Coordinates outside Saudi Arabia – check (latitude and longitude may be swapped)',
+  'إحداثيات غير صالحة – لم تُستخدم (باقي بيانات العميل تُستورد)':'Invalid coordinates – not used (the rest of the customer data is imported)',
+  'إحداثيات GPS في الملف':'GPS coordinates in the file','تُربط بكود العميل (CustomerID) وليس بالاسم أو رقم الصف':'linked by the customer code (CustomerID), never by name or row number',
+  'صالحة':'Valid','جديدة على الخريطة':'New on the map','بدون تغيير':'No change','مختلفة عن المحفوظ – للمراجعة':'Different from the saved one – for review',
+  'نقاط مختلفة':'Distinct points','غير صالحة – لن تُستخدم':'Invalid – not used','عملاء بدون إحداثيات':'Customers without coordinates',
+  'في صفوف لن تُستورد الآن':'In rows not imported now',
+  'نفس الإحداثي لأكثر من عميل – كل عميل يبقى سجلًا مستقلًا ويظهرون معًا في علامة واحدة':'Same coordinates for more than one customer – each stays its own record; they are shown together in one marker',
+  'مواقع من ملف مختلفة عن الموقع المحفوظ – بانتظار المراجعة':'Locations from a file that differ from the saved location – waiting for review',
+  'الموقع المحفوظ لا يتغير حتى يعتمد شخص مخوّل الموقع الجديد.':'The saved location does not change until an authorized person approves the new one.',
+  'الموقع المحفوظ':'Saved location','الموقع في الملف':'Location in the file','المسافة':'Distance',
+  'إحداثيات ملف العملاء تُربط بكود العميل وتظهر على الخريطة بعد اعتماد الاستيراد؛ الإحداثي المختلف عن موقع محفوظ ينتظر المراجعة ولا يغيّر الموقع الحالي.':'Coordinates of a customer file are linked by the customer code and shown on the map once the import is approved; coordinates that differ from a saved location wait for review and do not change the current location.',
+  'ملف العملاء (استيراد معتمد)':'Customer file (approved import)','من ملف – اعتمده شخص':'From a file – approved by a person','إدخال يدوي':'Manual entry',
+  'تحديد على الخريطة':'Picked on the map','موقع الجهاز':'Device location','ورقة':'Sheet','صف':'Row','العميل غير موجود':'Customer not found',
+  'كود العميل':'Customer code','الاسم بالعربي':'Name (Arabic)','الاسم بالإنجليزي':'Name (English)','غير محددة':'Not assigned','الإحداثيات':'Coordinates',
+  'مصدر الموقع':'Location source','موقع مختلف من ملف بانتظار المراجعة':'Different location from a file waiting for review','فتح ملف العميل':'Open customer file',
+  'عملاء في نفس الموقع':'Customers at the same location','رقم = عملاء في نفس النقطة':'Number = customers at the same point','على الخريطة':'On the map',
+  'عميل':'customers','نقطة':'points','نقاط مشتركة':'Shared points','بدون موقع صالح (القائمة بالأسفل)':'Without a valid location (list below)',
+  'اعتماد الموقع الجديد':'Approve the new location','إبقاء الموقع المحفوظ':'Keep the saved location',
+  'إبقاء الموقع المحفوظ وتجاهل الإحداثي الوارد من الملف؟':'Keep the saved location and dismiss the coordinates from the file?','من الملف':'From the file',
+  'الموقع على الخريطة':'Location on the map','عرض على الخريطة':'Show on the map'});
+// «show on the map» on the customer card (the card is drawn by several modules – one listener for all of them)
+if(typeof document!=='undefined'&&document.addEventListener)document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-showmap]');
+  if(!b||!G4.map||!G4.map.focus)return;e.preventDefault();try{if(G4.modalOpen&&G4.modalOpen()&&G4.closeModal)G4.closeModal()}catch(x){}G4.map.focus(b.dataset.showmap)});
+})();
+</script>
+<script type="text/x-marami-deferred">
+// ===== MARAMI GEN 4.5 (status import) – the «غير فعال» column of a customer file: English texts, the status on the customer card =====
+(function(){
+'use strict';
+// only texts that have no translation yet (an existing translation of a common word is never replaced)
+const D=G4.DICT||{},add=o=>{const n={};Object.keys(o).forEach(k=>{if(!(k in D))n[k]=o[k]});if(G4.dict)G4.dict(n)};
+add({'غير فعال':'Inactive (file column)',
+  'قيمة غير مفهومة في عمود «غير فعال» – حالة العميل لا تتغير (راجعها)':'Value not understood in the «غير فعال» (inactive) column – the customer status does not change (review it)',
+  'أوراق الملف مختلفة في عمود «غير فعال» – حالة العميل لا تتغير (راجعها)':'The sheets of the file differ in the «غير فعال» (inactive) column – the customer status does not change (review it)',
+  'عمود «غير فعال» يخالف عمود الحالة في نفس الصف – حالة العميل لا تتغير (راجعها)':'The «غير فعال» (inactive) column disagrees with the status column of the same row – the customer status does not change (review it)',
+  'عميل مؤرشف – حالته لا تتغير من الملف (إعادة التنشيط من بطاقة العميل)':'Archived customer – the file does not change its status (reactivate it from the customer card)',
+  'الحالة من عمود «غير فعال»':'Status from the «غير فعال» (inactive) column',
+  'خانة «غير فعال» فاضية – الحالة المحفوظة تبقى':'Empty «غير فعال» (inactive) cell – the saved status stays',
+  'عمود «غير فعال» في الملف':'«غير فعال» (inactive) column in the file',
+  'الحالة تُؤخذ من القيمة المكتوبة فقط، والخانة الفاضية لا تغيّر حالة محفوظة':'the status comes only from a written value; an empty cell never changes a saved status',
+  'عملاء جدد':'new customers','تتغير حالتهم':'status changes','نشط (قيمة صريحة)':'Active (written value)','إعادة تنشيط':'reactivated',
+  'خانات فاضية – بدون تغيير':'Empty cells – no change','للمراجعة – لا تتغير الحالة':'To review – status unchanged',
+  'عملاء «غير فعال» في الملف':'Customers marked «غير فعال» (inactive) in the file','قيم تحتاج مراجعة':'Values to review',
+  'قيمة غير مفهومة':'value not understood','يخالف عمود الحالة':'disagrees with the status column','أوراق الملف مختلفة':'the sheets of the file differ','عميل مؤرشف':'archived customer'});
+const ACTIVE='نشط',INACTIVE='غير نشط';
+const custOf=code=>(db.customers||[]).find(x=>String(x.code)===String(code))||null;
+// the customer form offers نشط / متوقف / محتمل only: a customer with another status («غير نشط» from a file, «مؤرشف») keeps it when
+// the form is saved for another field – its own status is added to the list and selected (never silently turned into «نشط»).
+// The status pill of the card is marked when the customer is not active.
+function cardStatus(code){const c=custOf(code);if(!c)return;const st=String(c.status||ACTIVE);
+  const sel=document.getElementById('f-status');
+  if(sel&&![...sel.options].some(o=>o.value===st)){const o=document.createElement('option');o.value=st;o.textContent=st;sel.appendChild(o);sel.value=st}
+  const pill=document.querySelector('#detail .customer-status');if(pill){pill.setAttribute('data-status',st);pill.classList.toggle('g4-st-off',st!==ACTIVE)}}
+if(typeof window.openC==='function'){const base=window.openC;
+  window.openC=function(code){const r=base.apply(this,arguments);try{cardStatus(code)}catch(e){G4.logError&&G4.logError(e,'status-card')}return r}}
+// the customer list can be filtered on «غير نشط» too (the list compares the stored status)
+const f=document.getElementById('customerStatusFilter');
+if(f&&![...f.options].some(o=>o.value===INACTIVE)){const o=document.createElement('option');o.value=INACTIVE;o.textContent=INACTIVE;f.appendChild(o)}
+if(!document.getElementById('g4StCss'))document.head.insertAdjacentHTML('beforeend','<style id="g4StCss">#customers .customer-status.g4-st-off{background:#fdecec;color:#a12626;border-color:#efb1b1}</style>');
 })();
 </script>
 <script type="text/x-marami-deferred">G4.start()</script>
