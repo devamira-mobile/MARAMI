@@ -4560,8 +4560,9 @@ function validate(type,raw,opts){
       // D-4: an invoice of a customer that is not in the Master Customer Database is a blocking exception (never "unlinked")
       const orig=num(g('originalAmount')),paid=num(g('paid'));let amount=num(g('amount'));
       if(!Number.isFinite(amount)&&Number.isFinite(orig)&&Number.isFinite(paid))amount=G4.round2(orig-paid);
-      const date=DC.parseDate(g('date')),dueRaw=String(g('dueDate')).trim(),due=dueRaw?DC.parseDate(g('dueDate')):'',invoice=digits(g('invoice')).trim();
-      if(date&&ambiguous(g('date')))lateWarn.push('⚠ '+G4.t('الملف فيه تواريخ بصيغة شهر/يوم – هذا التاريخ قُرئ يوم/شهر')+': '+g('date')+' → '+date);   // GEN 4.3 (phase 5/D28.2)
+      const dOrd=opts&&opts.dateOrder||'',dIn=f=>G4.od?G4.od.dateIn(g(f),dOrd):g(f);   // GEN 4.5 (od1): month/day files, a time after the date
+      const date=DC.parseDate(dIn('date')),dueRaw=String(g('dueDate')).trim(),due=dueRaw?DC.parseDate(dIn('dueDate')):'',invoice=digits(g('invoice')).trim();
+      if(date&&!dOrd&&ambiguous(g('date')))lateWarn.push('⚠ '+G4.t('الملف فيه تواريخ بصيغة شهر/يوم – هذا التاريخ قُرئ يوم/شهر')+': '+g('date')+' → '+date);   // GEN 4.3 (phase 5/D28.2)
       if(g('_unreadable'))issues.push(g('_unreadable')==='low-confidence'?'قراءة غير مؤكدة من الصورة – راجع السطر':g('_unreadable')==='format'?'مبلغ بصيغة غير مفهومة في الملف (ليس رقمًا واضحًا) – راجع السطر':'سطر غير مقروء من الملف');   // GEN 4.5 (P3)
       if(!code)issues.push('كود العميل مفقود');else if(!c)issues.push('العميل غير موجود في قاعدة العملاء');
       if(!Number.isFinite(amount))issues.push('مبلغ غير صالح');if(!date)issues.push('تاريخ الفاتورة غير صالح');
@@ -4748,7 +4749,7 @@ let tab='ov2',staged=null;
 function renderDC(el){
   el=el||G4.pageBody('g4dc');
   if(G4.dcTab){tab=G4.dcTab;G4.dcTab=null}
-  const tabs=[['ov2','IMPORT OUTSTANDING PDF'],['import','استيراد'],['jobs','سجل الاستيراد والتوزيع'],['exceptions','الاستثناءات'],['export','التصدير'],['backup','النسخ الاحتياطي والاستعادة'],['prepare','تجهيز البيانات']];
+  const tabs=[['ov2','IMPORT OUTSTANDING (PDF / EXCEL)'],['import','استيراد'],['jobs','سجل الاستيراد والتوزيع'],['exceptions','الاستثناءات'],['export','التصدير'],['backup','النسخ الاحتياطي والاستعادة'],['prepare','تجهيز البيانات']];
   el.innerHTML=`<div class="card"><h2>${G4.t('مركز البيانات MARAMI DATA CENTER')}</h2><p class="g4-muted">${G4.t('المكان الوحيد لاستيراد البيانات واعتمادها واستبدالها وتصديرها. لا يُحفظ أي ملف قبل المعاينة والاعتماد، وكل عملية تُسجّل ويتم التحقق من وصولها لكل الوحدات.')}</p>
   ${G4.links&&G4.can('datacenter','import')?(n=>n?`<div class="notice" id="g4RelinkNote">${n} ${G4.t('صف في الاستثناءات أصبح عميلها موجودًا ويمكن ربطها الآن')} – <a href="#" data-gorelink>${G4.t('الاستثناءات')}</a></div>`:'')(G4.links.count()):''}
   <div class="g4-tabs">${tabs.map(([k,l])=>`<button data-t="${k}" class="${k===tab?'on':''}">${G4.t(l)}</button>`).join('')}</div><div id="g4DcBody"></div></div>`;
@@ -5941,7 +5942,8 @@ function toLines(items){
     cells.forEach(c=>{const ar=c.parts.some(p=>AR.test(P.letters(p.t)));const parts=ar?c.parts.slice().reverse():c.parts;
       // glyphs of one word are joined; a real space (gap) separates words
       let txt='';parts.forEach((p,i)=>{if(i){const q=parts[i-1];const gap=ar?q.x-(p.x+p.w):p.x-(q.x+q.w);txt+=gap>Math.max(1.2,L.h*0.18)?' ':''}txt+=p.t});
-      c.text=P.letters(txt).replace(/\s+/g,' ').trim();c.cx=(c.x0+c.x1)/2;c.conf=c.parts.some(p=>p.conf!=null)?Math.min(...c.parts.map(p=>p.conf??100)):null;delete c.parts});
+      c.text=P.letters(txt).replace(/\s+/g,' ').trim();c.cx=(c.x0+c.x1)/2;c.conf=c.parts.some(p=>p.conf!=null)?Math.min(...c.parts.map(p=>p.conf??100)):null;
+      Object.defineProperty(c,'_parts',{value:{h:L.h,items:c.parts}});/* GEN 4.5 (od1): the words of the cell, for G4.od.splitCell */delete c.parts});
     return {y:L.y,h:L.h,cells:cells.filter(c=>c.text),text:cells.map(c=>c.text).join(' | ')};
   }).filter(l=>l.cells.length);
 }
@@ -6034,7 +6036,8 @@ P.extract=(doc,header)=>{
       const plain=!TOTAL_RX.test(t)&&l.cells.length<=8&&!l.cells.some(c=>{const x=P.digits(c.text);return DATE_RX.test(x)||/\d[.,٫]\d{2}$/.test(x)});
       const rm=plain&&((l.cells.length<=3&&t.match(REP_RX))||tR.match(REP_RX));if(rm){rep=rm[1];sections.push({rep,page:p.n,line:li+1});return}
       if(!started&&!header.guessed)return;
-      const rec={},conf={};l.cells.forEach(c=>{const col=colOf(c,0,p.w);if(!col)return;rec[col.field]=rec[col.field]?rec[col.field]+' '+c.text:c.text;
+      // GEN 4.5 (od1): a cell glued from two columns («6/29/2025 CN-021937/…») is read by its words (G4.od.splitCell)
+      const rec={},conf={};(G4.od?l.cells.flatMap(c0=>G4.od.splitCell(c0,cols,p.w,colOf)):l.cells).forEach(c=>{const col=c.col||colOf(c,0,p.w);if(!col)return;rec[col.field]=rec[col.field]?rec[col.field]+' '+c.text:c.text;
         if(c.conf!=null)conf[col.field]=Math.min(conf[col.field]??100,c.conf)});
       // a total line: the amount is a cell without letters ("إجمالي المندوب 3512 | 3,500.00" must give 3,500, never the rep code)
       if(TOTAL_RX.test(t)&&(!rec.customerCode||TOTAL_RX.test(P.letters(rec.customerCode)))){/* GEN 4.5 (P3) */const LET=/[A-Za-z؀-ۿ]/;const numCells=l.cells.filter(c=>!LET.test(P.digits(c.text).replace(/[٫٬]/g,''))).map(c=>P.num(c.text)).filter(Number.isFinite);
@@ -6073,6 +6076,7 @@ P.mapUI=(el,doc,cb)=>{
   const an=P.analyse(doc);
   if(!an.header){el.innerHTML=`<div class="notice" style="border-color:var(--red)">${G4.t('لم يُعثر على جدول في الملف. تأكد أنه كشف مديونية (نص أو صورة واضحة).')}</div>`;return}
   const m=P.matchProfile(an.header);if(m)P.applyProfile(an.header,m.profile);
+  const auto=G4.od&&!m?G4.od.pdfAutoMap(doc,an.header):[];   // GEN 4.5 (od1)
   const draw=()=>{
     const ex=P.extract(doc,an.header);
     const sample=ex.rows.slice(0,3);
@@ -6082,14 +6086,14 @@ P.mapUI=(el,doc,cb)=>{
       <div class="g4-kpi"><div class="mut">${G4.t('سطور الفواتير المقروءة')}</div><div class="val" id="g4PdfRows">${ex.rows.length}</div></div>
       <div class="g4-kpi"><div class="mut">${G4.t('أقسام المناديب')}</div><div class="val">${new Set(ex.sections.map(s=>s.rep)).size}</div><small>${esc([...new Set(ex.sections.map(s=>s.rep))].join('، '))}</small></div>
       <div class="g4-kpi"><div class="mut">${G4.t('سطور الإجمالي في الكشف')}</div><div class="val">${ex.totals.length}</div></div></div>
-     ${m?`<div class="notice">${G4.t('تم تطبيق ملف الربط المحفوظ')}: <b>${esc(m.profile.name)}</b> (${Math.round(m.score*100)}%)</div>`:''}
+     ${m?`<div class="notice">${G4.t('تم تطبيق ملف الربط المحفوظ')}: <b>${esc(m.profile.name)}</b> (${Math.round(m.score*100)}%)</div>`:''}${auto.length?`<div class="notice" id="g4PdfAuto">${G4.t('أعمدة عُرفت من محتواها')}: ${auto.map(f=>G4.t(FIELD_LABEL[f])).join('، ')} – ${G4.t('راجعها قبل المتابعة')}</div>`:''}
      ${an.header.guessed?`<div class="notice" style="border-color:#e6b84d">${G4.t('لم تُقرأ عناوين الأعمدة بوضوح. اربط كل عمود يدويًا أو اختر ملف ربط محفوظ.')}</div>`:''}
      <div class="g4-form"><div><label>${G4.t('ملف ربط محفوظ')}</label><select id="g4PdfProf"><option value="">—</option>${P.profiles().map(p=>`<option value="${esc(p.id)}" ${m&&m.profile.id===p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select></div>
       <div><label>${G4.t('تاريخ الكشف')}</label><input type="date" id="g4PdfDate" value="${an.statementDate?P.day(an.statementDate):G4.today()}"></div></div>
      ${an.statementDate&&!P.day(an.statementDate)?`<div class="notice" id="g4PdfDateBad" style="border-color:var(--red)">${G4.t('تاريخ الكشف في الملف غير صالح أو بصيغة غير مفهومة')}: <b>${esc(an.statementDate)}</b> – ${G4.t('اختر التاريخ يدويًا')}</div>`:''}${!an.statementDate?`<div class="notice" id="g4PdfDateNone" style="border-color:#e6b84d">${G4.t('لم يُقرأ تاريخ الكشف من الملف – تأكد من التاريخ قبل المتابعة')}</div>`:''}
      <h4>${G4.t('ربط الأعمدة')}</h4>
      <div class="tablewrap"><table id="g4PdfMap"><thead><tr><th>${G4.t('عنوان العمود في الملف')}</th><th>${G4.t('الحقل')}</th><th>${G4.t('أمثلة')}</th></tr></thead><tbody>${
-      an.header.cols.map((c,i)=>`<tr><td>${esc(c.text)}</td><td><select data-col="${i}">${Object.entries(FIELD_LABEL).map(([k,l])=>`<option value="${k}" ${c.field===k?'selected':''}>${G4.t(l)}</option>`).join('')}</select></td><td class="g4-muted">${esc(sample.map(r=>r[c.field]||'').filter(Boolean).join(' · ').slice(0,80))}</td></tr>`).join('')}</tbody></table></div>
+      an.header.cols.map((c,i)=>`<tr><td>${esc(c.text)}${c.auto&&c.field===c.autoField?` <small class="g4-st requires_review">${G4.t('من المحتوى')}</small>`:''}</td><td><select data-col="${i}">${Object.entries(FIELD_LABEL).map(([k,l])=>`<option value="${k}" ${c.field===k?'selected':''}>${G4.t(l)}</option>`).join('')}</select></td><td class="g4-muted">${esc(sample.map(r=>r[c.field]||'').filter(Boolean).join(' · ').slice(0,80))}</td></tr>`).join('')}</tbody></table></div>
      <div class="g4-form"><div><label>${G4.t('حفظ هذا الربط باسم')}</label><input id="g4PdfProfName" placeholder="${G4.t('مثال: كشف المحاسبة الشهري')}" value="${m?esc(m.profile.name):''}"></div></div>
      <div class="g4-actions"><button class="btn" id="g4PdfApply">${G4.t('تطبيق الربط ومعاينة')}</button></div>`;
     el.querySelectorAll('[data-col]').forEach(s=>s.onchange=()=>{an.header.cols[+s.dataset.col].field=s.value;draw()});
@@ -6103,7 +6107,7 @@ P.mapUI=(el,doc,cb)=>{
       const name=G4.$('g4PdfProfName').value.trim();if(name&&G4.can('datacenter','import'))P.saveProfile(name,an.header);
       const ex2=P.extract(doc,an.header);
       cb(ex2.rows,{pdf:true,pages:doc.numPages,ocrPages:doc.ocrPages,methods:doc.pages.map(p=>p.method),conf:doc.pages.map(p=>p.conf),totals:ex2.totals,sections:ex2.sections,pageNumbers:ex2.pageNumbers,pageLines:ex2.pageLines,
-        fields:ex2.fields,statementDate:sdv,profile:name||m?.profile?.name||'',header:an.header.cols.map(c=>({text:c.text,field:c.field}))});
+        fields:ex2.fields,statementDate:sdv,profile:name||m?.profile?.name||'',header:an.header.cols.map(c=>({text:c.text,field:c.field,auto:c.auto&&c.field===c.autoField?c.auto:null}))});
     };
   };
   draw();
@@ -6169,7 +6173,9 @@ R.analyse=(inp)=>{
     // GEN 4.3 (#2): same customer-code match as the Data Center; a similar code is SUGGESTED (reviewer decides), never linked silently
     const mm=fileCode&&G4.codes?G4.codes.match(fileCode,dec.codes):null;
     const c=fileCode?(G4.customer(fileCode)||(mm&&mm.customer)||null):null,code=c?S(c.code):fileCode;
-    const sugg=!c&&mm&&mm.suggestion&&dec.lines[v.n]!=='reject'?mm.suggestion:null;
+    // GEN 4.5 (od1): an unknown code whose NAME is exactly one customer's → a suggestion the reviewer confirms (never a link)
+    const nm=!c&&!(mm&&mm.suggestion)&&fileCode&&G4.od?G4.od.nameMatch(d.customerName,inp.rows):null;
+    const sugg=!c&&dec.lines[v.n]!=='reject'?((mm&&mm.suggestion)||(nm&&nm.suggestion)||null):null;
     const rawInv=S(raw&&raw.invoice).trim();
     const L={n:v.n,src:d.src||S(raw&&raw._src),customerCode:code,customerName:d.customerName||'',invoiceNo:rawInv,date:d.date||'',dueDate:d.dueDate||'',
       amount:Number.isFinite(d.amount)?r2(d.amount):NaN,originalAmount:Number.isFinite(d.originalAmount)?r2(d.originalAmount):null,paid:Number.isFinite(d.paid)?r2(d.paid):null,
@@ -6177,14 +6183,17 @@ R.analyse=(inp)=>{
     L.rep=L.masterRep||L.sectionRep;L.inScope=inScope(L.rep);L.sec=L.sectionRep||L.masterRep;
     if(raw&&raw._unreadable){L.flags.push('UNREADABLE');ex('UNREADABLE',{n:L.n,rep:L.sec,msg:raw._unreadable==='low-confidence'?'قراءة غير مؤكدة من الصورة':raw._unreadable==='format'?'مبلغ بصيغة غير مفهومة':'سطر غير مقروء'/* GEN 4.5 (P3) */})}
     else if(!code||!L.date||!Number.isFinite(L.amount)){L.flags.push('INCOMPLETE');ex('INCOMPLETE',{n:L.n,rep:L.sec,msg:'بيانات ناقصة'})}
-    else if(!c&&sugg){L.flags.push('SUGGESTED_CUSTOMER');ex('SUGGESTED_CUSTOMER',{n:L.n,rep:L.sec,code:fileCode,suggestion:S(sugg.code),suggestionName:sugg.name||'',how:mm.how})}
-    else if(!c){L.flags.push('UNMATCHED_CUSTOMER');ex('UNMATCHED_CUSTOMER',{n:L.n,rep:L.sec,code,known:!!dec.known[L.n]})}
+    else if(G4.od&&inp.statementDate&&L.date>S(inp.statementDate)){L.flags.push('DATE_AFTER_STATEMENT');ex('DATE_AFTER_STATEMENT',{n:L.n,rep:L.sec,date:L.date,statementDate:S(inp.statementDate)})}   // GEN 4.5 (od1)
+    else if(!c&&sugg){L.flags.push('SUGGESTED_CUSTOMER');ex('SUGGESTED_CUSTOMER',{n:L.n,rep:L.sec,code:fileCode,suggestion:S(sugg.code),suggestionName:sugg.name||'',how:mm&&mm.suggestion?mm.how:'name'})}
+    else if(!c){L.flags.push('UNMATCHED_CUSTOMER');ex('UNMATCHED_CUSTOMER',{n:L.n,rep:L.sec,code,known:!!dec.known[L.n],sameName:nm&&nm.sameName||0})}
     if(!L.flags.length&&!rawInv){L.flags.push('NO_INVOICE_NUMBER');ex('NO_INVOICE_NUMBER',{n:L.n,rep:L.sec,decision:dec.lines[L.n]||null})}
     if(!L.flags.length||L.flags[0]==='NO_INVOICE_NUMBER'){
       if(Number.isFinite(L.originalAmount)&&L.amount>L.originalAmount+tol)ex('BALANCE_GT_ORIGINAL',{n:L.n,rep:L.sec});
       if(L.sectionRep&&L.masterRep&&L.sectionRep!==L.masterRep)ex('REP_DIFFERS',{n:L.n,rep:L.sec,fileRep:L.sectionRep,masterRep:L.masterRep});
     }
     L.key=R.key({invoiceNo:rawInv,customerCode:code,date:L.date,originalAmount:L.originalAmount,amount:L.amount});
+    // GEN 4.5 (od1): document type from the reference; a balance whose sign does not fit it is shown (not blocking)
+    if(G4.od){L.docType=G4.od.docType(rawInv);if(!L.flags.length&&Number.isFinite(L.amount)&&((L.docType==='invoice'&&L.amount<0)||(['credit','payment'].includes(L.docType)&&L.amount>0)))ex('SIGN_MISMATCH',{n:L.n,rep:L.sec,docType:L.docType})}
     lines.push(L);
   });
   // 2. same key twice in the file: identical → merged; different customer → INVOICE_OTHER_CUSTOMER; different amount → DUPLICATE_CONFLICT
@@ -6202,7 +6211,7 @@ R.analyse=(inp)=>{
   lines.forEach(l=>{
     if(l.state==='merged')return;
     if(!l.inScope){l.state='out_of_scope';return}
-    const hard=l.flags.find(f=>['UNREADABLE','INCOMPLETE','UNMATCHED_CUSTOMER','SUGGESTED_CUSTOMER'].includes(f));if(hard){l.state='excluded';return}
+    const hard=l.flags.find(f=>['UNREADABLE','INCOMPLETE','UNMATCHED_CUSTOMER','SUGGESTED_CUSTOMER','DATE_AFTER_STATEMENT'].includes(f));if(hard){l.state='excluded';return}
     const needs=l.flags.filter(f=>['NO_INVOICE_NUMBER','DUPLICATE_CONFLICT','INVOICE_OTHER_CUSTOMER'].includes(f));
     if(!needs.length){l.state='accepted';return}
     const d=dec.lines[l.n];
@@ -6223,7 +6232,7 @@ R.analyse=(inp)=>{
     let seq='no printed page numbers';
     if(nums.length){const N=Math.max(...nums.map(x=>x.of));const seen=new Set(nums.map(x=>x.n));const miss=[];for(let k=1;k<=N;k++)if(!seen.has(k))miss.push(k);
       if(N!==pdf.pages)bad.push('printed '+N+' pages, file has '+pdf.pages);if(miss.length)bad.push('missing page '+miss.join(', '));seq=nums.length+' / '+N}
-    pages.ok=!bad.length;pages.detail=bad.join(' · ')||('pages '+pdf.pages+' · '+seq);pages.count=pdf.pages;pages.numbered=nums.length?Math.max(...nums.map(x=>x.of)):null}
+    pages.ok=!bad.length;pages.detail=bad.join(' · ')||(pdf.excel?'Excel · '+pdf.excel.sheet+' · '+pdf.excel.rows+' rows':('pages '+pdf.pages+' · '+seq));pages.count=pdf.pages;pages.numbered=nums.length?Math.max(...nums.map(x=>x.of)):null}
   const fileSections=new Set(((pdf&&pdf.sections)||[]).map(s=>S(s.rep)));
   const subtotals={};((pdf&&pdf.totals)||[]).filter(t=>!t.grand&&t.rep).forEach(t=>{subtotals[S(t.rep)]=r2((subtotals[S(t.rep)]||0)+t.amount)});
   const grandLine=((pdf&&pdf.totals)||[]).find(t=>t.grand)||null;
@@ -6235,8 +6244,8 @@ R.analyse=(inp)=>{
     const ls=lines.filter(l=>l.sec===rep&&l.state!=='merged');
     const extracted=r2(ls.filter(readableAmt).reduce((s,l)=>s+l.amount,0));
     const printed=subtotals[rep]!=null?subtotals[rep]:null;
-    const P1=pages.ok,P2=fileSections.size?fileSections.has(rep):(pdf?false:ls.length>0),P3=printed!=null&&Math.abs(printed-extracted)<=tol,
-      P5=!ls.some(l=>l.flags.includes('UNREADABLE')||l.flags.includes('INCOMPLETE')||l.state==='undecided'||(l.flags.includes('UNMATCHED_CUSTOMER')&&!dec.known[l.n])||l.flags.includes('SUGGESTED_CUSTOMER'));
+    const P1=pages.ok,P2=fileSections.size?fileSections.has(rep):(pdf&&!pdf.excel?false:ls.length>0),P3=printed!=null&&Math.abs(printed-extracted)<=tol,
+      P5=!ls.some(l=>l.flags.includes('UNREADABLE')||l.flags.includes('INCOMPLETE')||l.flags.includes('DATE_AFTER_STATEMENT')||l.state==='undecided'||(l.flags.includes('UNMATCHED_CUSTOMER')&&!dec.known[l.n])||l.flags.includes('SUGGESTED_CUSTOMER'));
     if(printed!=null&&!P3)ex('TOTALS_MISMATCH',{rep,printed,extracted,diff:r2(extracted-printed),decision:dec.totals[rep]||null,decided:!!dec.totals[rep]});
     return {rep,lines:ls.length,printed,extracted,diff:printed!=null?r2(extracted-printed):null,checks:{P1,P2,P3,P4:null,P5},complete:false};
   });
@@ -6275,7 +6284,7 @@ R.analyse=(inp)=>{
   const closure={list:proposed,count:proposed.length,total:r2(proposed.reduce((s,x)=>s+x.lastBalance,0)),byRep:Object.values(byRep),hash:R.hash(proposed.map(x=>x.key+'='+x.lastBalance).join('|'))};
   // 8. KPIs (directive §2.6)
   const real=lines.filter(l=>l.state!=='merged');
-  const kpi={pages:pdf?pdf.pages:null,invoicesRead:real.length,customers:new Set(real.map(l=>l.customerCode).filter(Boolean)).size,
+  const kpi={pages:pdf&&!pdf.excel?pdf.pages:null,invoicesRead:real.length,customers:new Set(real.map(l=>l.customerCode).filter(Boolean)).size,
     totalExtracted:extractedAll,totalApproved:r2(accepted.reduce((s,l)=>s+l.amount,0)),approvedLines:accepted.length,
     rejected:real.filter(l=>['excluded','rejected'].includes(l.state)).length,undecided:real.filter(l=>l.state==='undecided').length,outOfScope:real.filter(l=>l.state==='out_of_scope').length,
     unmatched:real.filter(l=>l.flags.includes('UNMATCHED_CUSTOMER')).length,duplicates:lines.filter(l=>l.state==='merged').length+real.filter(l=>l.flags.includes('DUPLICATE_CONFLICT')).length,
@@ -6337,14 +6346,16 @@ R.commit=(job,rows)=>{
       invoice:l.invoiceNo||'',date:l.date,dueDate:l.dueDate||'',amount:l.amount,originalInvoiceAmount:l.originalAmount,paidAmount:l.paid,repAtIssue,statementDate:asOf,
       age:R.age(l.date,asOf),bucket:typeof debtBucket==='function'?debtBucket(R.age(l.date,asOf)):'',outstandingImport:true,source:job.fileName,importId:job.id,uploadId:job.id,
       unconfirmed:false,linked:!!c,regionId:c?sc.regionId:'UNLINKED',sectorId:sc.sectorId||sector});
+    if(G4.od)G4.od.lineEnrich(fresh[fresh.length-1],l);   // GEN 4.5 (od1)
     // accounting invoice register
-    if(!ar){ar={id:l.key,customerCode:l.customerCode,invoiceNo:l.invoiceNo||'',invoiceDate:l.date,originalAmount:l.originalAmount,repAtIssue,firstSeenUploadId:job.id,history:[],sectorId:sc.sectorId||sector};G4.arr('arInvoices').push(ar)}
+    const arNew=!ar;if(!ar){ar={id:l.key,customerCode:l.customerCode,invoiceNo:l.invoiceNo||'',invoiceDate:l.date,originalAmount:l.originalAmount,repAtIssue,firstSeenUploadId:job.id,history:[],sectorId:sc.sectorId||sector};G4.arr('arInvoices').push(ar)}
     if(ar.customerCode!==l.customerCode){(ar.moves=ar.moves||[]).push({from:ar.customerCode,to:l.customerCode,uploadId:job.id,at:G4.now(),by:G4.email(),decision:l.decision||''});ar.customerCode=l.customerCode}
     // T18: a closed invoice printed again by accounting is OPEN again and marked REOPENED_BY_ACCOUNTING (history kept)
     const was=ar.state;if(R.isClosed(was))(ar.reopened=ar.reopened||[]).push({uploadId:job.id,at:G4.now(),previousState:was,closure:ar.closure||null});
     ar.stateReason=R.isClosed(was)?'REOPENED_BY_ACCOUNTING':was==='MISSING_UNCONFIRMED'?'reappeared in the statement':'';
     Object.assign(ar,{state:'OPEN',openBalance:l.amount,lastSeenUploadId:job.id,lastStatementDate:asOf,importId:job.id,repCode:S(c?c.repCode:''),regionId:c?sc.regionId:'UNLINKED',unconfirmedSince:null});
     ar.history=(ar.history||[]).concat([{uploadId:job.id,statementDate:asOf,openBalance:l.amount}]).slice(-R.HISTORY);delete ar.closure;
+    if(G4.od)G4.od.arEnrich(ar,l,asOf,arNew,job.id);   // GEN 4.5 (od1)
   });
   // disappeared invoices
   const carried=[];const res={closedSystem:0,closedAccounting:0,unconfirmed:0};
@@ -6377,17 +6388,22 @@ R.commit=(job,rows)=>{
     pdfParts:o.pdf?o.pdf.parts:0,linesParts:o.linesArchive?o.linesArchive.parts:0,closureSummaryApprovalId:o.approval&&o.approval.closureApproved?o.approval.closureApprovalId:null,
     closureCount:o.approval&&o.approval.closureApproved?(o.approval.closureKeys||[]).length:0,importId:job.id};
   ups.push(up);
+  // GEN 4.5 (od1): an upload staged by od1 has one week slot per rep of its scope («all reps» = the sector slot, as before)
+  if(G4.od&&o.od){up.od={source:o.od.source,sheet:o.od.sheet,dateUsed:o.od.dateUsed,titleRep:o.od.titleRep,total:o.od.total,latestDate:o.od.latestDate};G4.od.commitSlots(job,o,scope,sector)}
+  else{
   if(o.correctionOf){const old=ups.find(x=>x.id===o.correctionOf);if(old){old.status='superseded';old.supersededBy=job.id;old.importId=job.id}}
   const weeks=G4.arr('outstandingWeeks');let w=weeks.find(x=>x.id===o.weekId);
   if(!w){w={id:o.weekId,sectorId:sector,uploadId:job.id,corrections:[],importId:job.id};weeks.push(w)}
   else{w.corrections=(w.corrections||[]).concat([{uploadId:job.id,replaced:w.uploadId,approvalId:job.approvalId,reason:o.reason||'',at:G4.now(),by:G4.email()}]);w.uploadId=job.id;w.correctionApprovalId=job.approvalId;w.importId=job.id}
+  }
   db.activity=db.activity||[];db.activity.push({text:`${G4.t('تحديث Outstanding')}: ${fresh.length} ${G4.t('فاتورة')} · ${job.fileName}`,date:asOf});
   // targeting (P4): first cycle in the same commit, or new eligible customers added to the active cycle
   let targeting=null;if(G4.targeting&&G4.targeting.afterOutstanding)targeting=G4.targeting.afterOutstanding(job,{sector,asOf});
   const all=[...fresh,...carried];
   return {undo,result:{invoices:all.length,total:r2(all.reduce((s,d)=>s+d.amount,0)),fresh:fresh.length,unconfirmed:res.unconfirmed,closedSystem:res.closedSystem,closedAccounting:res.closedAccounting,
     statementDate:asOf,scope:scope||'all',weekId:o.weekId,kept:(db.debts||[]).filter(d=>d.outstandingImport===true&&!inScope(S(d.repCode))).length,
-    keptTotal:r2((db.debts||[]).filter(d=>d.outstandingImport===true&&!inScope(S(d.repCode))).reduce((s,d)=>s+(Number(d.amount)||0),0)),targeting}};
+    keptTotal:r2((db.debts||[]).filter(d=>d.outstandingImport===true&&!inScope(S(d.repCode))).reduce((s,d)=>s+(Number(d.amount)||0),0)),targeting,
+    od:G4.od?G4.od.commitResult(job.id,fresh):undefined}};
 };
 
 // ---------------------------------------------------------------- review of unconfirmed invoices (P5, §4.3)
@@ -6423,11 +6439,13 @@ const reqOf=jobId=>reqs().find(q=>q.type==='import'&&q.payload&&q.payload.jobId=
 const repName=c=>esc(repLabel(c,null,true));
 const tick=v=>v===true?'<span class="g4-st ok">✓</span>':v===false?'<span class="g4-st failed">✗</span>':'—';
 const KIND={UNREADABLE:'غير مقروء',INCOMPLETE:'بيانات ناقصة',UNMATCHED_CUSTOMER:'عميل غير موجود في القاعدة',SUGGESTED_CUSTOMER:'كود مشابه لعميل موجود',INVOICE_OTHER_CUSTOMER:'رقم الفاتورة لعميل آخر',DUPLICATE_CONFLICT:'تكرار بقيم مختلفة',
-  NO_INVOICE_NUMBER:'بدون رقم فاتورة',BALANCE_GT_ORIGINAL:'الرصيد أكبر من قيمة الفاتورة',REP_DIFFERS:'مندوب الكشف يختلف عن MARAMI',TOTALS_MISMATCH:'إجمالي لا يطابق'};
+  NO_INVOICE_NUMBER:'بدون رقم فاتورة',BALANCE_GT_ORIGINAL:'الرصيد أكبر من قيمة الفاتورة',REP_DIFFERS:'مندوب الكشف يختلف عن MARAMI',TOTALS_MISMATCH:'إجمالي لا يطابق',DATE_AFTER_STATEMENT:'تاريخ الحركة بعد تاريخ الكشف',SIGN_MISMATCH:'إشارة الرصيد لا تناسب نوع المستند'};
 const CLS={CLOSED_SYSTEM:['أُقفلت بتحصيل في MARAMI','ok'],PROPOSED_ACCOUNTING:['مقترح إقفالها محاسبيًا (بعد اعتماد ملخص الإقفال)','warn'],MISSING_UNCONFIRMED:['غير مؤكدة – تبقى مفتوحة','failed'],
   CLOSED_ACCOUNTING:['أُقفلت محاسبيًا','ok'],CLOSED_REVIEWED:['أُقفلت بعد مراجعة','ok'],OPEN:['مفتوحة','requires_review']};
 const STATE={accepted:['مقبول','ok'],excluded:['مستبعد','failed'],rejected:['مرفوض بقرار','failed'],undecided:['يحتاج قرارًا','warn'],merged:['مكرر مطابق (دُمج)','requires_review'],out_of_scope:['خارج النطاق','requires_review']};
-UI.weekSlot=(day)=>{const id=R.weekId(sector(),day||G4.today());return {id,start:R.weekStart(day||G4.today()),slot:G4.arr('outstandingWeeks').find(w=>w.id===id)||null}};
+UI.weekSlot=(day,scope)=>{const id=R.weekId(sector(),day||G4.today());
+  if(G4.od&&scope!==undefined)return {id,start:R.weekStart(day||G4.today()),slot:G4.od.slotOf(id,scope),scope};   // GEN 4.5 (od1): per rep
+  return {id,start:R.weekStart(day||G4.today()),slot:G4.arr('outstandingWeeks').find(w=>w.id===id)||null}};
 
 // ---------------------------------------------------------------- tab
 UI.tab=(el)=>{
@@ -6437,14 +6455,15 @@ UI.tab=(el)=>{
   pendingList(G4.$('ov2Pending'));history(G4.$('ov2History'));
 };
 UI.render=()=>{if(G4.currentPage()==='g4dc'&&G4.$('ov2History'))UI.tab(G4.$('ov2History').parentElement)};
-function weekNotice(){
+function weekNotice(scope){
+  if(G4.od){const w=UI.weekSlot(null,scope===undefined?null:scope);if(scope===undefined)w.slot=null;return G4.od.weekNotice(w,scope,sector())}   // GEN 4.5 (od1)
   const w=UI.weekSlot();const up=w.slot&&G4.arr('outstandingUploads').find(u=>u.id===w.slot.uploadId);
   return `<div class="notice" id="ov2Week" style="border-color:${w.slot?'#e6b84d':'var(--green)'}"><b>${G4.t('الأسبوع')}</b>: ${esc(w.start)} → ${esc(G4.addDays(w.start,6))} · ${G4.t('القطاع')} ${esc(sector())}<br>
    ${w.slot?`${G4.t('يوجد كشف معتمد لهذا الأسبوع')}: ${esc(up?up.fileName:w.slot.uploadId)} ${up?'· '+esc(String(up.approvedAt||'').slice(0,16).replace('T',' ')):''}. <b>${G4.t('أي رفع جديد هذا الأسبوع يكون تصحيحًا: يحتاج سببًا واعتمادًا من شخص آخر غير الرافع.')}</b>`
      :G4.t('لا يوجد كشف معتمد لهذا الأسبوع بعد. يُسمح بكشف معتمد واحد لكل قطاع في الأسبوع (الأحد – السبت).')}</div>`;
 }
 function uploadCard(){
-  return `<div class="card"><h3>IMPORT OUTSTANDING PDF</h3>
+  return `<div class="card"><h3>IMPORT OUTSTANDING (PDF / EXCEL)</h3>
    <p class="g4-muted">${G4.t('كشف Outstanding من المحاسبة (PDF نصي أو ممسوح ضوئيًا، أو Excel). كل الصفحات تُقرأ، وتُراجع كل الأسطر قبل الاعتماد. لا يتغير أي رصيد قبل الاعتماد.')}</p>
    ${weekNotice()}
    <form class="g4-form" id="ov2Form" data-g4-form>
@@ -6463,8 +6482,11 @@ function wireUpload(el){
         if(f.size>G4.archive.PDF_LIMIT)throw new Error(G4.t('الملف أكبر من 10 ميجابايت – اطبع الكشف PDF بدقة أقل أو قسّمه'));
         pv.innerHTML=`<div class="notice" id="ov2Prog">${G4.t('جارٍ قراءة الملف…')}</div>`;
         const doc=await G4.pdf.read(f,{ocr:G4.$('ov2Ocr').value,onProgress:m=>{const x=G4.$('ov2Prog');if(x)x.textContent=m}});
-        G4.pdf.mapUI(pv,doc,(raw,meta)=>{staged={file:f,isPdf:true,raw,meta,statementDate:meta.statementDate||date,decisions:{lines:{},totals:{},known:{}},edits:[],scopeMode:'file',pick:[],reason:''};analyse()});
+        G4.pdf.mapUI(pv,doc,(raw,meta)=>{if(G4.od)G4.od.pdfPost(doc,raw,meta);staged={file:f,isPdf:true,raw,meta,statementDate:meta.statementDate||date,decisions:{lines:{},totals:{},known:{}},edits:[],scopeMode:'file',pick:[],reason:''};analyse()});
       }else{
+        // GEN 4.5 (od1): the sheet understood (header row, columns by name / saved mapping / content, title rep, total row)
+        if(G4.od){const book=await DC().readBook(f);G4.od.readSheet(pv,book,f,pk=>{const raw=G4.od.rows(pk);if(!raw.length)throw new Error(G4.t('الملف لا يحتوي على صفوف بيانات.'));
+          staged={file:f,isPdf:false,raw,meta:null,xl:pk,statementDate:date,decisions:{lines:{},totals:{},known:{}},edits:[],scopeMode:'file',pick:[],reason:''};analyse()});return}
         const pk=DC().pickTable(await DC().readBook(f),'outstanding');const T=DC().TYPES.outstanding;   // GEN 4.3 (#9): sheet + header row, CSV decoded
         if(!pk.ok){if(!pk.any)throw new Error(G4.t('الملف لا يحتوي على صفوف بيانات.'));throw new Error(G4.t('أعمدة مطلوبة غير موجودة')+': '+T.required.filter(r=>pk.cm.map[r]==null).join(', '))}
         const raw=DC().tableRows(pk.rows,pk.cm);if(!raw.length)throw new Error(G4.t('الملف لا يحتوي على صفوف بيانات.'));
@@ -6481,11 +6503,12 @@ const dupText=d=>G4.t('هذا الملف نفسه رُفع من قبل')+': '+d.
 async function checkDup(s){try{s.sha=await G4.archive.sha256(new Uint8Array(await s.file.arrayBuffer()));s.dup=UI.dupOf(s.sha);if(s.dup&&staged===s)preview(G4.$('ov2Preview'))}catch(e){}}
 function analyse(){
   const s=staged;if(!('sha' in s)){s.sha=null;checkDup(s)}
-  const res=DC().validate('outstanding',s.raw,{statementDate:s.statementDate,replaceReps:null,codeMap:s.decisions&&s.decisions.codes});
+  if(G4.od)s.dateUsed=G4.od.useOrder(s);   // GEN 4.5 (od1)
+  const res=DC().validate('outstanding',s.raw,{statementDate:s.statementDate,replaceReps:null,codeMap:s.decisions&&s.decisions.codes,dateOrder:s.dateUsed||''});
   s.rows=res.rows.map(v=>({raw:s.raw[v.n-2]||{},v}));
   s.fileReps=[...new Set(s.rows.map(r=>String(r.v.data&&r.v.data.repCode||'')).filter(Boolean))].sort();
   s.scope=s.scopeMode==='all'?null:s.scopeMode==='pick'?s.pick.slice():s.fileReps.slice();
-  s.analysis=R.analyse({rows:s.rows,pdf:s.isPdf?pdfInput(s.meta):null,scope:s.scope,statementDate:s.statementDate,sectorId:sector(),decisions:s.decisions});
+  s.analysis=R.analyse({rows:s.rows,pdf:s.isPdf?pdfInput(s.meta):s.xl&&G4.od?G4.od.sheetInput(s.xl):null,scope:s.scope,statementDate:s.statementDate,sectorId:sector(),decisions:s.decisions});
   G4.dirty=true;preview(G4.$('ov2Preview'));
 }
 
@@ -6513,9 +6536,9 @@ function exceptionsBlock(a){
     }else if(e.kind==='TOTALS_MISMATCH'){const k=e.rep;ctl=d.totals[k]?`${G4.t('مقبول')}: ${esc(d.totals[k].reason)}`:`<input data-tot="${esc(k)}" placeholder="${G4.t('سبب القبول (يبقى القسم غير مكتمل)')}"><button type="button" class="btn alt" data-totok="${esc(k)}">${G4.t('قبول')}</button>`}
     else if(e.kind==='SUGGESTED_CUSTOMER')ctl=`<select data-sug="${e.n}" data-file="${esc(e.code)}" data-to="${esc(e.suggestion)}"><option value="">${G4.t('— قرار —')}</option><option value="link">${G4.t('هو هذا العميل')}: ${esc(e.suggestion)} · ${esc(e.suggestionName||'')}</option><option value="reject">${G4.t('ليس هذا العميل')}</option></select>`;
     else if(e.kind==='UNMATCHED_CUSTOMER')ctl=`<label><input type="checkbox" data-known="${e.n}" ${d.known[e.n]?'checked':''}> ${G4.t('معروف – سيُضاف العميل لاحقًا (لا يدخل في الأرصدة)')}</label>`;
-    else if(['UNREADABLE','INCOMPLETE'].includes(e.kind))ctl=`<button type="button" class="btn alt" data-fix="${e.n}">${G4.t('تصحيح السطر')}</button>`;
+    else if(['UNREADABLE','INCOMPLETE','DATE_AFTER_STATEMENT'].includes(e.kind))ctl=`<button type="button" class="btn alt" data-fix="${e.n}">${G4.t('تصحيح السطر')}</button>`;
     const what=e.kind==='TOTALS_MISMATCH'?`${e.rep==='*'?G4.t('الإجمالي العام'):repName(e.rep)}: ${G4.t('مطبوع')} ${fmt(e.printed)} · ${G4.t('مقروء')} ${fmt(e.extracted)} · ${G4.t('فرق')} ${fmt(e.diff)}`
-      :l?`${G4.t('سطر')} ${e.n} · ${esc(l.src||'')} · ${esc(l.customerCode||'—')} · ${esc(l.invoiceNo||'—')} · ${fmt(l.amount)}${e.prevCustomer?' · '+G4.t('مسجلة سابقًا للعميل')+' '+esc(e.prevCustomer):''}${e.fileRep?' · '+G4.t('مندوب الكشف')+' '+esc(e.fileRep)+' / MARAMI '+esc(e.masterRep):''}`:'';
+      :l?`${G4.t('سطر')} ${e.n} · ${esc(l.src||'')} · ${esc(l.customerCode||'—')} · ${esc(l.invoiceNo||'—')} · ${fmt(l.amount)}${e.prevCustomer?' · '+G4.t('مسجلة سابقًا للعميل')+' '+esc(e.prevCustomer):''}${e.fileRep?' · '+G4.t('مندوب الكشف')+' '+esc(e.fileRep)+' / MARAMI '+esc(e.masterRep):''}${G4.od?G4.od.exWhat(e,l):''}`:'';
     return `<tr class="${e.blocking&&!e.decided?'g4-row-bad':''}"><td><span class="g4-st ${e.blocking?(e.decided?'ok':'failed'):['UNREADABLE','INCOMPLETE','UNMATCHED_CUSTOMER','SUGGESTED_CUSTOMER'].includes(e.kind)?'warn':'requires_review'}">${G4.t(KIND[e.kind]||e.kind)}</span>${e.blocking?' <small>'+G4.t('يمنع الاعتماد حتى القرار')+'</small>':''}</td><td>${what}</td><td>${ctl}</td></tr>`}).join('');
   return `<h4>${G4.t('الاستثناءات')} (${a.exceptions.length}) ${a.blockingOpen?`<span class="g4-st failed">${a.blockingOpen} ${G4.t('بانتظار قرار')}</span>`:''}</h4>
    ${a.exceptions.length?`<div class="tablewrap" style="max-height:340px"><table id="ov2Ex"><thead><tr><th>${G4.t('النوع')}</th><th>${G4.t('التفاصيل')}</th><th>${G4.t('القرار / الإجراء')}</th></tr></thead><tbody>${rows}</tbody></table></div>`:`<p class="g4-muted">${G4.t('لا توجد استثناءات.')}</p>`}`;
@@ -6535,20 +6558,20 @@ function linesTable(a){
    ls.slice(0,400).map(l=>`<tr><td>${l.n}</td><td><span class="g4-st ${(STATE[l.state]||['',''])[1]}">${G4.t((STATE[l.state]||[l.state])[0])}</span>${l.flags.length?' <small>'+l.flags.map(f=>G4.t(KIND[f]||f)).join('، ')+'</small>':''}</td><td>${esc(l.customerCode)}</td><td>${esc(l.invoiceNo||'—')}</td><td>${esc(l.date)}</td><td>${l.originalAmount==null?'—':fmt(l.originalAmount)}</td><td>${fmt(l.amount)}</td><td>${esc(l.sec||'')}</td><td>${esc(l.src||'')}</td></tr>`).join('')}</tbody></table></div></details>`;
 }
 function preview(el){
-  const s=staged,a=s.analysis;const w=UI.weekSlot();const correction=!!(w.slot&&w.slot.uploadId);
+  const s=staged,a=s.analysis;const w=UI.weekSlot(null,G4.od?s.scope:undefined);const correction=!!(w.slot&&w.slot.uploadId);
   const reps=G4.repsAll();
   // a statement cannot be dated after today (a wrong date would put it in the wrong week and age every invoice wrongly)
   const future=String(s.statementDate||'')>G4.today();
   const block=s.dup?dupText(s.dup):future?G4.t('تاريخ الكشف بعد تاريخ اليوم – صحّح التاريخ'):a.blockingOpen?G4.t('قرارات مطلوبة قبل الإرسال'):!a.accepted.length?G4.t('لا توجد فواتير قابلة للاعتماد'):(correction&&!s.reason.trim())?G4.t('اكتب سبب التصحيح'):'';
   el.innerHTML=`<h3>${G4.t('معاينة')}: ${esc(s.file.name)} · ${G4.t('تاريخ الكشف')} ${esc(s.statementDate)}${s.isPdf&&s.meta?` · ${s.meta.ocrPages?s.meta.ocrPages+' '+G4.t('صفحة OCR'):G4.t('PDF نصي')}`:''}</h3>
-   ${kpis(a.kpi)}
+   ${kpis(a.kpi)}${G4.od?G4.od.previewBlocks(s,a):''}
    <div class="card" style="margin:8px 0"><b>${G4.t('نطاق الاستبدال')}</b>:
     <label><input type="radio" name="ov2Scope" value="file" ${s.scopeMode==='file'?'checked':''}> ${G4.t('مناديب الكشف فقط')} (${s.fileReps.map(repName).join('، ')||'—'})</label>
     <label><input type="radio" name="ov2Scope" value="pick" ${s.scopeMode==='pick'?'checked':''}> ${G4.t('مناديب أختارهم')}</label>
     ${s.scopeMode==='pick'?reps.map(r=>`<label style="margin-inline-end:8px"><input type="checkbox" data-pick="${esc(r.code)}" ${s.pick.includes(String(r.code))?'checked':''}> ${esc(r.name)}</label>`).join(''):''}
     <label><input type="radio" name="ov2Scope" value="all" ${s.scopeMode==='all'?'checked':''}> ${G4.t('كل المناديب')}</label></div>
    ${completenessTable(a)}${exceptionsBlock(a)}${disappearedBlock(a)}${linesTable(a)}
-   ${weekNotice()}
+   ${weekNotice(G4.od?s.scope:undefined)}
    ${correction?`<label>${G4.t('سبب التصحيح (إلزامي)')}<textarea id="ov2Reason" rows="2" style="width:100%">${esc(s.reason)}</textarea></label>`:''}
    <div class="g4-actions"><button class="btn" id="ov2Submit" ${block?'disabled':''}>${correction?G4.t('إرسال التصحيح للاعتماد'):G4.t('إرسال للاعتماد')} (${a.accepted.length})</button>
     <button class="btn alt" id="ov2Cancel">${G4.t('إلغاء')}</button><button class="btn alt" id="ov2Csv">${G4.t('تنزيل تقرير الاستثناءات')}</button>
@@ -6570,6 +6593,7 @@ function preview(el){
   G4.$('ov2Cancel').onclick=()=>{staged=null;G4.dirty=false;UI.tab(G4.$('g4DcBody'))};
   G4.$('ov2Csv').onclick=()=>G4.exp.download(`MARAMI_OUTSTANDING_EXCEPTIONS_${G4.today()}.csv`,[['kind','line','rep','customer','invoice','amount','blocking','decided'],...a.exceptions.map(e=>{const l=a.lines.find(x=>x.n===e.n)||{};return [e.kind,e.n||'',e.rep||'',l.customerCode||'',l.invoiceNo||'',l.amount==null?'':l.amount,e.blocking?'yes':'no',e.decided?'yes':'no']})]);
   G4.$('ov2Submit').onclick=submit;
+  if(G4.od)G4.od.wirePreview(el,s,analyse);   // GEN 4.5 (od1)
 }
 // a person corrects an unreadable / incomplete line (recorded with the upload)
 function fixLine(n){
@@ -6586,7 +6610,7 @@ async function submit(){
   if(String(s.statementDate||'')>G4.today())return alert(G4.t('تاريخ الكشف بعد تاريخ اليوم – صحّح التاريخ'));
   if(a.blockingOpen)return alert(G4.t('قرارات مطلوبة قبل الإرسال'));if(!a.accepted.length)return alert(G4.t('لا توجد فواتير قابلة للاعتماد'));
   if(!navigator.onLine)return alert(G4.t('إرسال الكشف يحتاج اتصالًا بالإنترنت (حفظ نسخة الملف في الأرشيف).'));
-  const w=UI.weekSlot();const correctionOf=w.slot&&w.slot.uploadId||null;
+  const w=UI.weekSlot(null,G4.od?s.scope:undefined);const correctionOf=w.slot&&w.slot.uploadId||null;
   if(correctionOf&&!s.reason.trim())return alert(G4.t('اكتب سبب التصحيح'));
   if(!G4.requireMaster||!G4.requireMaster(G4.t('كشف Outstanding')))return;
   busy=true;const sb=G4.$('ov2Submit');sb.disabled=true;sb.textContent=G4.t('جارٍ حفظ نسخة الملف في الأرشيف…');
@@ -6608,7 +6632,8 @@ async function submit(){
       opts:{statementDate:s.statementDate,replaceReps:s.scope},distribution:{},log:[{at:G4.now(),by:G4.email(),what:'staged'}],
       ov2:{version:1,statementDate:s.statementDate,scope:s.scope,sections:a.sections,pages:a.pages,grand:a.grand,kpi:a.kpi,compare:a.compare,exceptions:ex,decisions:s.decisions,edits:s.edits,
         weekId:w.id,correctionOf,reason:correctionOf?s.reason.trim():'',fileSha256:sha,pdf,linesArchive,tol:a.tol,customersInFile:[...new Set(a.lines.map(l=>l.customerCode).filter(Boolean))],
-        closureAtSubmit:{count:a.closure.count,total:a.closure.total,hash:a.closure.hash}}};
+        closureAtSubmit:{count:a.closure.count,total:a.closure.total,hash:a.closure.hash},
+        ...(G4.od?{od:G4.od.jobInfo(s,a),correctionOfAll:w.slot&&w.slot.uploads||null}:{})}};   // GEN 4.5 (od1)
     DC().jobs().unshift(job);
     if(G4.recordExceptions)G4.recordExceptions(job,a.lines.filter(l=>['excluded','rejected'].includes(l.state)).map(l=>({n:l.n,issues:l.flags.map(f=>KIND[f]||f),data:{customerCode:l.customerCode,invoice:l.invoiceNo,amount:l.amount,date:l.date,repCode:l.masterRep}})));
     G4.audit('import-staged','outstanding',id,{file:s.file.name,rows:acc.length,total:a.kpi.totalApproved,week:w.id,correctionOf,sha256:sha});
@@ -6631,7 +6656,7 @@ UI.review=(jobId)=>{
   const job=DC().job(jobId),q=reqOf(jobId);if(!job||!q)return;
   const rows=DC().rowsOf(jobId);const p=R.previewClosure(job,rows);const o=job.ov2;
   const first=G4.targeting&&G4.targeting.needsFirstCycle?G4.targeting.needsFirstCycle(job.sectorId||sector()):null;
-  const html=`${kpis(o.kpi)}${completenessReadOnly(o)}
+  const html=`${kpis(o.kpi)}${completenessReadOnly(o)}${G4.od?G4.od.jobInfoHtml(o.od):''}
    <h4>${G4.t('الاستثناءات وقرارات الرافع')}</h4><p>${o.exceptions.length?o.exceptions.map(e=>`${G4.t(KIND[e.kind]||e.kind)}${e.n?' #'+e.n:''}${e.rep?' ('+esc(e.rep)+')':''}: ${e.blocking?(e.decided?G4.t('تم القرار'):G4.t('بدون قرار')):G4.t('للعلم')}`).join(' · '):G4.t('لا توجد')}</p>
    ${(o.edits||[]).length?`<p class="g4-muted">${G4.t('أسطر صححها الرافع')}: ${o.edits.map(x=>'#'+x.n).join(', ')}</p>`:''}
    <h4>${G4.t('ملخص الإقفال المحاسبي')}</h4>
@@ -6680,7 +6705,7 @@ function history(el){
 UI.details=(jobId)=>{
   const job=DC().job(jobId);if(!job)return;const o=job.ov2;const u=G4.arr('outstandingUploads').find(x=>x.id===jobId);
   G4.modal(G4.t('تفاصيل الكشف')+': '+job.fileName,`${kpis(o.kpi)}${completenessReadOnly(o)}
-   <p>${G4.t('الأسبوع')}: ${esc(o.weekId)} · SHA-256: <code style="font-size:11px">${esc(o.fileSha256||'')}</code>${o.correctionOf?` · ${G4.t('تصحيح لـ')} ${esc(o.correctionOf)} · ${G4.t('السبب')}: ${esc(o.reason)}`:''}</p>
+   <p>${G4.t('الأسبوع')}: ${esc(o.weekId)} · SHA-256: <code style="font-size:11px">${esc(o.fileSha256||'')}</code>${o.correctionOf?` · ${G4.t('تصحيح لـ')} ${esc(o.correctionOf)} · ${G4.t('السبب')}: ${esc(o.reason)}`:''}</p>${G4.od?G4.od.jobInfoHtml(o.od,job.result):''}
    ${u?`<p>${G4.t('اعتمده')}: ${esc(u.approvedBy)} · ${esc(String(u.approvedAt).slice(0,16).replace('T',' '))} · ${G4.t('ملخص الإقفال')}: ${u.closureSummaryApprovalId?esc(u.closureSummaryApprovalId)+' ('+u.closureCount+')':G4.t('غير معتمد')}${u.status==='superseded'?' · '+G4.t('استُبدل بـ')+' '+esc(u.supersededBy||''):''}</p>`:''}
    <div class="g4-actions">${o.pdf?`<button class="btn" id="ov2Pdf">${G4.t('تنزيل نسخة PDF (مع فحص السلامة)')}</button>`:''}<button class="btn alt" id="ov2LoadLines">${G4.t('عرض الأسطر من الأرشيف')}</button></div><div id="ov2DetOut"></div>`,()=>{
     const pb=G4.$('ov2Pdf');if(pb)pb.onclick=async()=>{pb.disabled=true;try{await G4.archive.downloadPdf({id:jobId,pdfParts:o.pdf.parts,fileSha256:o.pdf.fileSha256,fileName:job.fileName});G4.toast(G4.t('تم التحقق من سلامة الملف وتنزيله'),'ok')}catch(e){alert(e.message||e)}finally{pb.disabled=false}};
@@ -7864,8 +7889,8 @@ function renderCustomer(el,code){
     <h3>${G4.t('التحصيلات وتخصيصها')}</h3>
     <div class="tablewrap"><table><thead><tr><th>${G4.t('التاريخ')}</th><th>${G4.t('المبلغ')}</th><th>${G4.t('التخصيص')}</th><th>${G4.t('غير مخصص')}</th><th>${G4.t('المرجع')}</th></tr></thead><tbody>${
       [...p.collections,...p.before].map(x=>{const cc=x.rec;const used=s.colUsed.get(S(cc.id))||0;return `<tr><td>${esc(cc.date)}</td><td>${G4.fmt(cc.amount)}</td><td>${(cc.allocations||[]).map(al=>esc(al.invoice||al.invoiceId)+': '+G4.fmt(al.amount)).join('<br>')||(cc.beforeStatement||!(!s.cutoff||cc.date>s.cutoff)?G4.t('قبل تاريخ الكشف – ضمن الكشف'):'—')}</td><td>${cc.beforeStatement||(s.cutoff&&cc.date<=s.cutoff)?'—':G4.fmt(r2(cc.amount-used))}</td><td><button type="button" class="g4-link" data-col="${esc(cc.id)}">${esc(cc.document||cc.id)}</button></td></tr>`}).join('')||`<tr><td colspan="5">${G4.t('لا توجد تحصيلات.')}</td></tr>`}</tbody></table></div>
-    <h3>${G4.t('أعمار الديون')}</h3><div class="g4-grid">${BUCKETS.map(b=>`<div class="g4-kpi" data-k="${b[0]}"><div class="mut">${G4.t(b[1])}</div><div class="val">${G4.fmt(a[b[0]])}</div></div>`).join('')}</div></div>`;
-  G4.$('g4LgBack').onclick=()=>{st.code='';render(el)};
+    <h3>${G4.t('أعمار الديون')}</h3><div class="g4-grid">${BUCKETS.map(b=>`<div class="g4-kpi" data-k="${b[0]}"><div class="mut">${G4.t(b[1])}</div><div class="val">${G4.fmt(a[b[0]])}</div></div>`).join('')}</div></div>${G4.od?G4.od.profileCard(code):''}`;
+  G4.$('g4LgBack').onclick=()=>{st.code='';render(el)};if(G4.od)G4.od.wireProfile(el,code);   // GEN 4.5 (od1)
   el.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>drillPart(code,b.dataset.k));
   el.querySelectorAll('[data-item]').forEach(b=>b.onclick=()=>{const id=b.dataset.item;const d=(db.debts||[]).find(x=>S(x.id)===id);d?G4.recordDetails('statement',d):G4.recordDetails('invoice',(db.sales||[]).find(x=>S(x.id)===id))});
   el.querySelectorAll('[data-col]').forEach(b=>b.onclick=()=>{const x=G4.arr('collections').find(y=>y.id===b.dataset.col);if(x)G4.recordDetails('collection',x)});
@@ -8580,6 +8605,7 @@ function render(el){
       ${has('region')?`<div><label>${G4.t('المنطقة')}</label><select data-f="region"><option value="">${G4.t('كل المناطق')}</option>${regions.map(r=>`<option value="${esc(r.id)}" ${r.id===f.region?'selected':''}>${esc(r.name)}</option>`).join('')}</select></div>`:''}
       ${has('status')?`<div><label>${G4.t('الحالة')}</label><select data-f="status">${[['approved','معتمد'],['pending','بانتظار الاعتماد'],['rejected','مرفوض'],['all','الكل']].map(([v,l])=>`<option value="${v}" ${f.status===v?'selected':''}>${G4.t(l)}</option>`).join('')}</select></div>`:''}
       ${has('visitClass')?`<div><label>${G4.t('التصنيف')}</label><select data-f="visitClass"><option value="">${G4.t('الكل')}</option>${['positive','negative','pending','notVisited'].map(k=>`<option value="${k}" ${f.visitClass===k?'selected':''}>${G4.t(V.LABEL[k])}</option>`).join('')}</select></div>`:''}
+      ${(d.extra||[]).map(x=>`<div><label>${G4.t(x.label)}</label><select data-f="${esc(x.key)}">${x.options.map(([v,l])=>`<option value="${esc(v)}" ${S(f[x.key]||'')===v?'selected':''}>${G4.t(l)}</option>`).join('')}</select></div>`).join('')}
       ${G4.canExport(d.perm)?`<div class="g4-actions" style="margin:0"><button type="button" class="btn" id="g4RpX">${G4.t('تصدير Excel')}</button><button type="button" class="btn alt" id="g4RpP">PDF</button></div>`:''}</div>
     <p class="g4-muted">${rows.length} ${G4.t('صف')} · ${ms} ms${rows.length>500?' · '+G4.t('يُعرض أول 500 صف؛ الإجماليات والتصدير تشمل كل الصفوف.'):''}</p>
     <div class="tablewrap"><table><thead><tr>${d.cols.map(c=>`<th>${G4.t(c[1])}</th>`).join('')}</tr></thead><tbody>${rows.slice(0,500).map((r,i)=>`<tr ${r._src?`data-i="${i}" style="cursor:pointer"`:''}>${d.cols.map(([k,,type])=>`<td>${type==='num'?G4.fmt(r[k]):esc(r[k]??'')}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="${d.cols.length}">${G4.t('لا توجد بيانات لهذه الفلاتر.')}</td></tr>`}</tbody>
@@ -8587,10 +8613,11 @@ function render(el){
     ${(()=>{const s=d.summary(rows,f);return s.length?`<h3>${G4.t('ملخص')}</h3><div class="tablewrap"><table>${s.slice(0,40).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${typeof v==='number'?G4.fmt(v):esc(v)}</td></tr>`).join('')}</table></div>`:''})()}</div>`;
   G4.$('g4RpId').onchange=e=>{st.id=e.target.value;render(el)};
   el.querySelectorAll('[data-f]').forEach(i=>{const ev=i.tagName==='INPUT'&&i.type!=='date'&&i.type!=='month'?'input':'change';let h;i.addEventListener(ev,()=>{clearTimeout(h);h=setTimeout(()=>{f[i.dataset.f]=i.value;if(i.dataset.f==='month'&&!/^\d{4}-\d{2}$/.test(f.month))f.month=G4.month();render(el);if(ev==='input'){const n=el.querySelector(`[data-f="${i.dataset.f}"]`);n.focus();n.setSelectionRange(n.value.length,n.value.length)}},ev==='input'?300:0)})});
-  el.querySelectorAll('[data-i]').forEach(tr=>tr.onclick=()=>{const r=rows[+tr.dataset.i];if(r._row&&r._key)G4.drill(r.customer+' · '+G4.t(d.label),A.sourceOf(r._row,r._key==='notBought'?'neither':r._key),{note:G4.t('لا توجد سجلات في الفترة – وهذا سبب التصنيف')});else if(r._src&&r._src.type==='customer'&&G4.openStatement)G4.openStatement(r.code);else if(r._src)G4.recordDetails(r._src.type,r._src.rec)});
+  el.querySelectorAll('[data-i]').forEach(tr=>tr.onclick=()=>{const r=rows[+tr.dataset.i];if(r._drill)return r._drill();if(r._row&&r._key)G4.drill(r.customer+' · '+G4.t(d.label),A.sourceOf(r._row,r._key==='notBought'?'neither':r._key),{note:G4.t('لا توجد سجلات في الفترة – وهذا سبب التصنيف')});else if(r._src&&r._src.type==='customer'&&G4.openStatement)G4.openStatement(r.code);else if(r._src)G4.recordDetails(r._src.type,r._src.rec)});
   const head=d.cols.map(c=>G4.t(c[1]));const body=rows.map(r=>d.cols.map(([k])=>r[k]??''));
   const totRow=Object.keys(tot).length?[d.cols.map(([k],i)=>k in tot?tot[k]:i===0?G4.t('الإجمالي'):'')]:[];
   const meta=[[G4.t('التقرير'),G4.t(d.label)],...(f.rep&&has('rep')?[[G4.t('المندوب'),repName(f.rep)]]:[]),...(has('period')?[[G4.t('الفترة'),f.from+' → '+f.to]]:[]),...(has('month')?[[G4.t('الشهر'),f.month]]:[]),...(f.customer?[[G4.t('العميل'),f.customer]]:[]),...(f.region?[[G4.t('المنطقة'),G4.regionName(f.region)]]:[]),...(has('status')?[[G4.t('الحالة'),G4.t(({approved:'معتمد',pending:'بانتظار الاعتماد',rejected:'مرفوض',all:'الكل'})[f.status]||f.status)]]:[]),...(has('visitClass')?[[G4.t('التصنيف'),f.visitClass?G4.t(V.LABEL[f.visitClass]):G4.t('الكل')]]:[])];   // GEN 4.3 (#11/D11.3)
+  (d.extra||[]).forEach(x=>{const o=x.options.find(([v])=>v===S(f[x.key]||''));if(o)meta.push([G4.t(x.label),G4.t(o[1])])});   // GEN 4.5 (mc1)
   const textCols=d.cols.map((c,i)=>c[2]==='text'?i:-1).filter(i=>i>=0);
   (G4.$('g4RpX')||{}).onclick=()=>{if(!(G4.can(d.perm,'export')||G4.can('reports','export')))return G4.require(d.perm,'export');
     G4.audit('export','report',d.id,{rows:rows.length,filters:f});G4.xlsx(`MARAMI_${d.id}_${(has('month')?f.month:f.from+'_'+f.to)}.xlsx`,head,[...body,...totRow],{textCols,sheet:G4.t(d.label).slice(0,31),summary:[...meta,[G4.t('عدد الصفوف'),rows.length],...d.summary(rows,f)]})};
@@ -10245,7 +10272,7 @@ G4.consistency=(mm,opt)=>{   // GEN 4.3 (#12/D12.4): optional month for the sale
   const rows=salesOnly?[]:reps.map(rep=>{const u=G4.balance({rep});const f=moduleFigures(rep,CMX);
     const checks=[['debtPage',u.gross],['aging',u.gross],['customerCards',u.gross],['repProfile',u.gross],['collections',u.gross],['dashboard',u.gross],['collectionsNet',u.net],['dashboardNet',u.net],['debtPageCount',u.invoices]]
       .filter(([k])=>f[k]!=null&&!(typeof f[k]==='number'&&isNaN(f[k])&&k.startsWith('dashboard')&&rep));
-    const bad=checks.filter(([k,v])=>!near(f[k],v)).map(([k,v])=>`${k} ${f[k]} ≠ ${v}`);
+    const bad=checks.filter(([k,v])=>!(k==='aging'?Number.isFinite(Number(f[k]))&&Math.abs(Number(f[k])-Number(v))<=2:near(f[k],v))).map(([k,v])=>`${k} ${f[k]} ≠ ${v}`);   // GEN 4.5 (od1): 4 cards rounded to whole riyals
     return {rep,unified:u.gross,net:u.net,invoices:u.invoices,...f,ok:!bad.length,bad}});
   // every customer: card figure = its invoices, net = open invoices after collections
   // the screens used for the per-rep figures are drawn once more, with their own filters (GEN 4.3 #22/D22.1)
@@ -11495,6 +11522,718 @@ if(typeof window.openC==='function'){const base=window.openC;
 const f=document.getElementById('customerStatusFilter');
 if(f&&![...f.options].some(o=>o.value===INACTIVE)){const o=document.createElement('option');o.value=INACTIVE;o.textContent=INACTIVE;f.appendChild(o)}
 if(!document.getElementById('g4StCss'))document.head.insertAdjacentHTML('beforeend','<style id="g4StCss">#customers .customer-status.g4-st-off{background:#fdecec;color:#a12626;border-color:#efb1b1}</style>');
+})();
+</script>
+<script type="text/x-marami-deferred">
+// ===== MARAMI GEN 4.5 (od1) – Outstanding import: the client's statement understood (columns by content, rep of the title, unlabelled total, month/day dates), document types, one weekly slot per rep, invoice history, customer financial profile =====
+// Phase 1 of the Smart Analytics directive (2026-12-08). Extends the existing IMPORT OUTSTANDING flow (G4.ar / G4.ov2ui / G4.pdf):
+// no new collection, no rules change. A customer is identified by its code only – a name is at most a SUGGESTION that a person
+// confirms (never a link, never a merge). Amounts, dates and balances come from the file; nothing is invented. The statement
+// lists OPEN items only: a balance is not a sale amount, and an invoice paid before a statement never appears in it.
+(function(){
+'use strict';
+const {esc}=G4;
+const OD=G4.od={};
+const S=v=>String(v==null?'':v);
+const r2=x=>Math.round((Number(x)||0)*100)/100;
+const DC=()=>G4.dc;
+const dig=s=>S(s).replace(/[٠-٩]/g,d=>String(d.charCodeAt(0)-0x660)).replace(/[۰-۹]/g,d=>String(d.charCodeAt(0)-0x6F0)).replace(/٫/g,'.').replace(/٬/g,',').replace(/[‎‏؜‪-‮⁦-⁩﻿]/g,'');
+// an amount only when the cell IS a number (same rule as the PDF reader, GEN 4.5 P3)
+const num=v=>{if(typeof v==='number')return Number.isFinite(v)?v:NaN;if(G4.pdf&&G4.pdf.num)return G4.pdf.num(v);
+  const s=dig(v).replace(/\s+/g,'');const m=s.match(/^(\()?(-)?((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)(-)?(\))?$/);if(!m||!!m[1]!==!!m[5])return NaN;
+  const n=Number(m[3].replace(/,/g,''));return Number.isFinite(n)?(m[1]||m[2]||m[4]?-n:n):NaN};
+OD.num=num;
+const fmt=v=>v==null||v===''||!Number.isFinite(Number(v))?'—':G4.fmt(v);
+const SLASH=/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/;
+const ISO=/^\d{4}-\d{1,2}-\d{1,2}$/;
+const TOTAL_RX=/([اإأ][جح]مال[يى]|المجموع|total)/i;
+const dayOf=v=>{try{return DC()&&DC().parseDate?DC().parseDate(v):''}catch(e){return ''}};
+
+// ---------------------------------------------------------------- dates: the client's statements write month/day/year (6/29/2025)
+// A file PROVES its order when a date has a number above 12: 6/29/2025 can only be month first, 29/6/2025 only day first.
+// Proven month first → every slash date of the file is read month first. Both kinds in one file → nothing is assumed
+// (the dates that do not fit are refused per line). No proof (all numbers 12 or less) → the existing day-first rule
+// (D28.2) and the person may choose the order in the preview. A time after the date (SSRS: «11/27/2026 12:00:00 AM») is dropped.
+OD.dateIn=(v,order)=>{if(v instanceof Date||typeof v==='number')return v;
+  let x=dig(v).trim().replace(/[ T]\d{1,2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:\s?[AaPp][Mm])?$/,'');
+  if(order==='mdy'){const m=SLASH.exec(x);if(m)x=m[2]+'/'+m[1]+'/'+m[3]}
+  return x};
+OD.dateOrder=values=>{const o={mdy:0,dmy:0,amb:0,same:0,iso:0,cells:0,ex:{}};
+  (values||[]).forEach(v=>{if(v instanceof Date||typeof v==='number'){o.cells++;return}const x=OD.dateIn(v,'');if(!x)return;if(ISO.test(x)){o.iso++;return}
+    const m=SLASH.exec(x);if(!m)return;const a=+m[1],b=+m[2];
+    if(a>12&&b<=12){o.dmy++;o.ex.dmy=o.ex.dmy||S(v)}else if(b>12&&a<=12){o.mdy++;o.ex.mdy=o.ex.mdy||S(v)}else if(a!==b){o.amb++;o.ex.amb=o.ex.amb||S(v)}else o.same++});
+  o.order=o.mdy&&o.dmy?'mixed':o.mdy?'mdy':o.dmy?'dmy':o.amb?'unknown':'none';return o};
+// the order used for a staged file: a person's choice, else the order the file proves ('' = the existing day-first rule)
+OD.useOrder=s=>{const info=OD.dateOrder((s.raw||[]).flatMap(r=>[r&&r.date,r&&r.dueDate]).filter(x=>x!=null&&S(x).trim()!==''));s.dateInfo=info;
+  const p=s.datePick||'';return p==='mdy'||p==='dmy'?p:info.order==='mdy'?'mdy':info.order==='dmy'?'dmy':''};
+
+// ---------------------------------------------------------------- document type from the reference (the client: SV-…/INV-… sale,
+// CN-…/MFIC-… credit note, CPV-… customer payment). Only these written prefixes decide; anything else stays «unknown» (never a sale).
+OD.DOC={invoice:'فاتورة مبيعات',credit:'إشعار دائن / مرتجع',payment:'سند قبض / دفعة',unknown:'مستند غير مصنف'};
+const PRE={credit:['CN','MFIC','CRN','SRN','RET','CM'],payment:['CPV','RV','RCV','RCPT','REC','PMT'],invoice:['SV','INV','SI','SINV']};
+OD.docType=ref=>{const t=dig(ref).toUpperCase().replace(/\s+/g,'');if(!t)return 'unknown';
+  const pre=t.split('/').filter(Boolean).map(p=>(p.match(/^([A-Z]+)-?\d/)||[])[1]||'').filter(Boolean);if(!pre.length)return 'unknown';
+  for(const k of ['credit','payment','invoice'])if(pre.some(p=>PRE[k].includes(p)))return k;return 'unknown'};
+OD.docLabel=t=>G4.t(OD.DOC[t]||OD.DOC.unknown);
+
+// ---------------------------------------------------------------- columns read from the CONTENT (headers such as «textbox143» say nothing)
+const kindOf=v=>{if(v instanceof Date)return isNaN(v)?'':'date';if(typeof v==='number')return Number.isFinite(v)?'num':'';
+  const x=OD.dateIn(v,'');if(!x)return '';if(SLASH.test(x)||ISO.test(x))return 'date';
+  if(Number.isFinite(num(x)))return 'num';
+  if(x.length<=40&&!/\s/.test(x)&&/[A-Za-z]/.test(x)&&/\d{3,}/.test(x))return 'code';
+  if(/[A-Za-zء-ي]{2,}/.test(x))return 'text';return 'other'};
+OD.kindOf=kindOf;
+OD.columnStats=(head,rows)=>{
+  const data=(rows||[]).filter(r=>(r||[]).some(v=>S(v).trim()!=='')).slice(0,400);
+  const n=Math.max((head||[]).length,0,...data.map(r=>(r||[]).length));const cols=[];
+  for(let i=0;i<n;i++){const vals=data.map(r=>(r||[])[i]).filter(v=>v!=null&&S(v).trim()!=='');const k={date:0,num:0,code:0,text:0,other:0};
+    vals.forEach(v=>{const t=kindOf(v);if(t)k[t]++});const N=vals.length||1;
+    const master=G4.codes&&G4.codes.match?vals.filter(v=>{const m=G4.codes.match(S(v).trim());return !!(m&&m.customer)}).length:0;
+    cols.push({i,head:S((head||[])[i]).trim(),filled:vals.length,rows:data.length,date:k.date/N,num:k.num/N,code:k.code/N,text:k.text/N,
+      uniq:new Set(vals.map(v=>S(v).trim().toUpperCase())).size/N,master:master/N,examples:vals.slice(0,3).map(v=>v instanceof Date?dayOf(v):S(v))})}
+  return cols};
+// fields still missing after the header names: customer code = the values that ARE customers of the master; date; reference =
+// code-shaped and (almost) unique; amount = the ONLY numeric column left (two or more → not guessed, a person maps it); name = text
+OD.REQ=['customerCode','date','amount'];
+OD.detect=(cols,map0)=>{const map=Object.assign({},map0||{}),how={},used=new Set(Object.values(map)),open=[];
+  const free=c=>!used.has(c.i)&&c.filled>=Math.max(1,c.rows*0.6);
+  const take=(f,c,why)=>{if(!c||map[f]!=null)return;map[f]=c.i;used.add(c.i);how[f]=why};
+  const best=(list,k)=>list.slice().sort((a,b)=>b[k]-a[k]||a.i-b.i)[0];
+  if(map.customerCode==null){const c=best(cols.filter(free).filter(c=>c.master>=0.5),'master');if(c)take('customerCode',c,{by:'master',share:c.master})}
+  if(map.date==null){const c=best(cols.filter(free).filter(c=>c.date>=0.9),'date');if(c)take('date',c,{by:'dates',share:c.date})}
+  if(map.invoice==null){const c=best(cols.filter(free).filter(c=>c.code>=0.9&&c.uniq>=0.9&&c.master<0.2),'uniq');if(c)take('invoice',c,{by:'references',share:c.code})}
+  if(map.customerCode==null){const c=cols.filter(free).filter(c=>c.code>=0.9).sort((a,b)=>a.uniq-b.uniq||a.i-b.i)[0];if(c)take('customerCode',c,{by:'codes',share:c.code})}
+  if(map.amount==null){const ns=cols.filter(free).filter(c=>c.num>=0.9);if(ns.length===1)take('amount',ns[0],{by:'numbers',share:ns[0].num});else if(ns.length>1)open.push('amount')}
+  if(map.customerName==null){const c=cols.filter(free).filter(c=>c.text>=0.8).sort((a,b)=>b.text-a.text||b.uniq-a.uniq||a.i-b.i)[0];if(c)take('customerName',c,{by:'names',share:c.text})}
+  return {map,how,open}};
+OD.HOW={header:'اسم العمود',master:'القيم أكواد عملاء في القاعدة',dates:'القيم تواريخ',references:'القيم أرقام مستندات',codes:'القيم أكواد',numbers:'العمود الرقمي الوحيد',names:'القيم أسماء',profile:'ربط محفوظ لنفس شكل الملف',person:'اختيار المستخدم'};
+
+// ---------------------------------------------------------------- rep of the title («Khaled Okasha 4290»): a KNOWN rep code only
+const REP_KW=/(?:المندوب|مندوب|كود المندوب|salesman|sales\s*rep|representative|rep)\s*[:：\-–]?\s*\(?\s*(\d{3,6})/i;
+const knownRep=code=>!!((G4.rep&&G4.rep(code))||(G4.isApprovedRep&&G4.isApprovedRep(code)));
+OD.titleRep=texts=>{const found=[];(texts||[]).forEach(t=>{const x=dig(t).replace(/\s+/g,' ').trim();if(!x||/\d{1,2}\/\d{1,2}\/\d{4}/.test(x)||TOTAL_RX.test(x))return;
+    const m=x.match(REP_KW)||x.match(/(?:^|[^\d.,])(\d{3,6})\s*\)?\s*$/);if(!m)return;if(knownRep(m[1])&&!found.includes(m[1]))found.push(m[1])});
+  return {rep:found.length===1?found[0]:'',candidates:found,text:(texts||[]).map(t=>S(t).replace(/\s+/g,' ').trim()).filter(Boolean).join(' · ').slice(0,120)}};
+const totalsOf=(amount,rep)=>rep?[{rep,amount,grand:false,unlabelled:true},{rep,amount,grand:true,unlabelled:true}]:[{rep:'',amount,grand:true,unlabelled:true}];
+
+// ---------------------------------------------------------------- Excel / CSV: the table, header row, title and total
+const T=()=>DC().TYPES.outstanding;
+const xlHeader=head=>({cols:(head||[]).map((t,i)=>({text:S(t).trim()||('#'+(i+1)),rx:(i+0.5)/Math.max(1,head.length),field:'ignore'}))});
+const profMap=(head,pr)=>{const h=xlHeader(head);G4.pdf.applyProfile(h,pr);const m={};h.cols.forEach((c,i)=>{if(c.field&&c.field!=='ignore'&&c.field!=='age'&&T().fields.includes(c.field)&&m[c.field]==null)m[c.field]=i});return m};
+const isHeaderRow=r=>{const cells=(r||[]).filter(v=>S(v).trim()!=='');return cells.length>=2&&cells.every(v=>!['date','num'].includes(kindOf(v)))};
+OD.splitTotal=(body,map)=>{
+  let last=body.length-1;while(last>=0&&!(body[last]||[]).some(v=>S(v).trim()!==''))last--;if(last<0||map.amount==null)return {body,total:null};
+  const r=body[last]||[],g=f=>map[f]!=null?r[map[f]]:'',blank=f=>map[f]==null||S(g(f)).trim()===''||(f==='customerCode'&&TOTAL_RX.test(S(g(f))));
+  const amt=num(g('amount'));const others=r.filter((v,i)=>i!==map.amount&&S(v).trim()!=='');const labelled=others.length>0&&others.every(v=>TOTAL_RX.test(S(v)));
+  // without a label it must also be at least as large as every line (a last line that only lost its code is not a total)
+  const big=labelled||Math.abs(amt)>=Math.max(0,...body.slice(0,last).map(x=>Math.abs(num((x||[])[map.amount]))).filter(Number.isFinite));
+  if(Number.isFinite(amt)&&blank('customerCode')&&blank('invoice')&&blank('date')&&(!others.length||labelled)&&big)return {body:body.slice(0,last),total:{amount:amt,row:last,labelled}};
+  return {body,total:null}};
+OD.pickTable=(book,want)=>{
+  const per=[];let any=false;
+  (book||[]).forEach((sh,si)=>{const rows=sh.rows||[];if(rows.some(r=>(r||[]).some(v=>S(v).trim()!=='')))any=true;const cands=[];
+    const tryRow=r=>{const head=r<0?[]:(rows[r]||[]).map(v=>v==null?'':v);const body=rows.slice(r+1);
+      const cm=DC().mapColumns(head,T().fields,'outstanding');let map0=cm.map,prof='';const how={};Object.keys(map0).forEach(f=>how[f]={by:'header'});
+      const pm=r>=0&&G4.pdf&&G4.pdf.matchProfile?G4.pdf.matchProfile(xlHeader(head)):null;
+      if(pm){map0=profMap(head,pm.profile);prof=pm.profile.name||'';Object.keys(how).forEach(k=>delete how[k]);Object.keys(map0).forEach(f=>how[f]={by:'profile'})}
+      const cols=OD.columnStats(head,body);const det=OD.detect(cols,map0);Object.assign(how,det.how);
+      const ok=OD.REQ.every(f=>det.map[f]!=null);
+      cands.push({sheet:sh.name,si,headerRow:r,head,rows,cols,map:det.map,how,open:det.open,ok,named:Object.keys(map0).length,profile:prof,
+        count:body.filter(x=>(x||[]).some(v=>S(v).trim()!=='')).length})};
+    for(let r=0;r<Math.min(20,rows.length);r++)if(isHeaderRow(rows[r]))tryRow(r);
+    if(!cands.some(c=>c.ok))tryRow(-1);   // a sheet without a header row: the columns come from the content only
+    const b=cands.slice().sort((a,c)=>(c.ok-a.ok)||(c.named-a.named)||(Object.keys(c.map).length-Object.keys(a.map).length)||(a.headerRow-c.headerRow))[0];if(b)per.push(b)});
+  const pick=(want!=null&&per.find(x=>x.sheet===want))||per.slice().sort((a,c)=>(c.ok-a.ok)||(c.count-a.count)||(a.si-c.si))[0]||null;
+  if(!pick)return {ok:false,any,sheets:[]};
+  return OD.finishTable(Object.assign(pick,{any,sheets:per.map(x=>x.sheet)}))};
+// (again after a person changes the mapping): title rep from the rows above the header, total row, rows
+OD.finishTable=pk=>{const body0=pk.rows.slice(pk.headerRow+1);const st=OD.splitTotal(body0,pk.map);pk.body=st.body;pk.total=st.total;
+  const above=pk.headerRow>0?pk.rows.slice(0,pk.headerRow).map(r=>(r||[]).map(S).filter(x=>x.trim()).join(' ')):[];
+  pk.title=OD.titleRep(above);pk.titleRep=pk.map.repCode==null?pk.title.rep:'';
+  pk.ok=OD.REQ.every(f=>pk.map[f]!=null);pk.count=pk.body.filter(x=>(x||[]).some(v=>S(v).trim()!=='')).length;pk.cm={map:pk.map,how:pk.how,head:pk.head};return pk};
+OD.rows=pk=>{const out=[];const base=pk.headerRow+2;
+  pk.body.forEach((r,j)=>{if(!(r||[]).some(v=>S(v).trim()!==''))return;const o={};Object.entries(pk.map).forEach(([f,i])=>{o[f]=(r||[])[i]});
+    o._src=G4.t('صف')+' '+(base+j);if(pk.titleRep&&(o.repCode==null||S(o.repCode).trim()===''))o.repCode=pk.titleRep;out.push(o)});return out};
+// the completeness input of an Excel statement: every row of the sheet was read (P1), the title rep is its section (P2), the
+// total row its printed total (P3/P4)
+OD.sheetInput=pk=>({excel:{sheet:pk.sheet,rows:pk.count},pages:1,conf:[null],methods:['excel'],pageLines:[pk.count],pageNumbers:[],
+  sections:pk.titleRep?[{rep:pk.titleRep,page:1,line:pk.headerRow,title:true}]:[],totals:pk.total?totalsOf(pk.total.amount,pk.titleRep):[]});
+
+// ---------------------------------------------------------------- PDF: date glued to the next column, columns by content, title rep, total
+const DATE_FULL=/^(?:\d{1,2}\/\d{1,2}\/\d{4}|\d{4}-\d{1,2}-\d{1,2})$/;
+const NUMF=['amount','originalAmount','paid'],DATEF=['date','dueDate'];
+// a cell made of words of different columns (Excel printed to PDF: «6/29/2025 CN-021937/…» – 3 pt apart): a word that is
+// exactly a date / a number and lies under a date / amount column is read in that column; the rest stays one cell
+// a cell whose centre is under no column but whose LEFT edge is the left edge of a column header (a long name under a short
+// «textbox134») and which ends before the next column: that column
+OD.alignCol=(x,cols)=>{if(!x||!(x.x0>=0))return null;const list=(cols||[]).filter(c=>c&&c.x0!=null).slice().sort((a,b)=>a.x0-b.x0);
+  for(let i=0;i<list.length;i++){const c=list[i],nx=list[i+1];if(Math.abs(x.x0-c.x0)<=2&&(!nx||x.x1<=nx.x0+1))return c}return null};
+OD.splitCell=(c,cols,pw,colOf)=>{const pp=c&&c._parts,parts=pp&&pp.items;
+  const al=x=>{if(!x||x.col||colOf(x,0,pw))return x;const a=OD.alignCol(x,cols);return a?{text:x.text,cx:x.cx,x0:x.x0,x1:x.x1,conf:x.conf,col:a}:x};
+  if(!parts||parts.length<2)return [al(c)];
+  const lt=s=>G4.pdf&&G4.pdf.letters?G4.pdf.letters(s):S(s);const sp=Math.max(1.2,(pp.h||0)*0.18);
+  // words in visual order (a real gap separates them); only a word that IS a date or a number may move to its own column
+  const vis=parts.slice().sort((a,b)=>a.x-b.x);const words=[];
+  vis.forEach(p=>{const w=words[words.length-1];if(w&&p.x-(w.x1)<=sp){w.items.push(p);w.x1=Math.max(w.x1,p.x+p.w)}else words.push({x0:p.x,x1:p.x+p.w,items:[p]})});
+  if(words.length<2)return [al(c)];
+  const out=[],rest=[];
+  words.forEach(w=>{const t=dig(w.items.map(p=>p.t).join('')).trim(),cx=(w.x0+w.x1)/2;
+    const kind=DATE_FULL.test(t)?'date':(/^[-(]?[\d.,]+[)-]?$/.test(t)&&Number.isFinite(num(t)))?'num':'';
+    const col=kind?colOf({cx},0,pw):null;
+    if(col&&(kind==='date'?DATEF.includes(col.field):NUMF.includes(col.field)))out.push({text:t,cx,x0:w.x0,x1:w.x1,conf:c.conf,col});else rest.push(...w.items)});
+  if(!out.length)return [al(c)];
+  if(rest.length){const ar=rest.some(p=>/[؀-ۿ]/.test(lt(p.t)));const x0=Math.min(...rest.map(p=>p.x)),x1=Math.max(...rest.map(p=>p.x+p.w));
+    // the same joining as the line reader: glyphs of one word together, a real gap = a space
+    const rs=rest.slice().sort((a,b)=>a.x-b.x);if(ar)rs.reverse();let txt='';rs.forEach((p,i)=>{if(i){const q=rs[i-1];const gap=ar?q.x-(p.x+p.w):p.x-(q.x+q.w);txt+=gap>sp?' ':''}txt+=p.t});
+    const x={text:lt(txt).replace(/\s+/g,' ').trim(),cx:(x0+x1)/2,x0,x1,conf:c.conf};x.col=colOf(x,0,pw)||OD.alignCol(x,cols);out.push(x)}
+  return new Set(out.map(x=>x.col).filter(Boolean)).size>=2?out:[al(c)]};
+const colOfFn=(cols,pw)=>cell=>{const rx=cell.cx/pw;let best=null,d=1e9;cols.forEach(c=>{const dd=Math.abs(c.rx-rx);if(dd<d){d=dd;best=c}});return d<0.09?best:null};
+// columns the header names did not explain («textbox143», «textbox134») get a field from what is written under them
+OD.pdfAutoMap=(doc,header)=>{const cols=header&&header.cols;if(!cols)return [];
+  const ign=cols.filter(c=>!c.field||c.field==='ignore');if(!ign.length)return [];
+  const isHead=l=>l.cells.filter(c=>cols.some(h=>h.text===c.text)).length>=Math.min(3,cols.length);
+  const table=[];let started=!!header.guessed;
+  (doc.pages||[]).forEach(p=>{const co=colOfFn(cols,p.w);(p.lines||[]).forEach(l=>{if(isHead(l)){started=true;return}if(!started)return;
+    const row=cols.map(()=>'');l.cells.forEach(c0=>OD.splitCell(c0,cols,p.w,c=>co(c)).forEach(c=>{const col=c.col||co(c);if(col){const i=cols.indexOf(col);row[i]=row[i]?row[i]+' '+c.text:c.text}}));
+    if(row.some(v=>v))table.push(row)})});
+  const map0={};cols.forEach((c,i)=>{if(c.field&&c.field!=='ignore'&&c.field!=='age')map0[c.field]=i});
+  const det=OD.detect(OD.columnStats(cols.map(c=>c.text),table),map0);const set=[];
+  Object.entries(det.map).forEach(([f,i])=>{if(map0[f]==null&&cols[i]&&(!cols[i].field||cols[i].field==='ignore')){cols[i].field=f;cols[i].auto=det.how[f]||{by:'content'};cols[i].autoField=f;set.push(f)}});
+  return set};
+// after the mapping screen: the rep of the title (lines above the header) and the last line holding only an amount (the total)
+OD.pdfPost=(doc,raw,meta)=>{const info={title:null,titleRep:'',total:null};
+  const heads=new Set((meta.header||[]).map(c=>S(c.text)));const p1=(doc.pages||[])[0];
+  if(p1){const hi=p1.lines.findIndex(l=>l.cells.filter(c=>heads.has(c.text)).length>=Math.min(3,heads.size||3));
+    const tr=OD.titleRep((hi>0?p1.lines.slice(0,hi):[]).map(l=>l.cells.map(c=>c.text).join(' ')));info.title=tr;
+    if(!(meta.sections||[]).length&&tr.rep){meta.sections=[{rep:tr.rep,page:1,line:hi,title:true}];raw.forEach(r=>{if(!S(r.repCode).trim())r.repCode=tr.rep});info.titleRep=tr.rep}}
+  const r=raw[raw.length-1];
+  const biggest=Math.max(0,...raw.slice(0,-1).map(x=>Math.abs(num(x&&x.amount))).filter(Number.isFinite));
+  if(r&&!S(r.customerCode).trim()&&!S(r.invoice).trim()&&!S(r.date).trim()&&Number.isFinite(num(r.amount))&&Math.abs(num(r.amount))>=biggest&&!(meta.totals||[]).some(t=>t.grand)){
+    raw.pop();const amt=num(r.amount);const secs=meta.sections||[];
+    meta.totals=(meta.totals||[]).concat(totalsOf(amt,info.titleRep||(secs.length===1?S(secs[0].rep):'')));info.total={amount:amt,src:r._src||''}}
+  meta.od=info;return info};
+
+// ---------------------------------------------------------------- secondary match by NAME: a suggestion only, never a link
+const nkey=s=>dig(S(s)).normalize('NFKC').toLowerCase().replace(/[ً-ٰٟـ]/g,'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[^a-z0-9ء-ي]/g,'');
+OD.nkey=nkey;
+let NX=null;const FC=new WeakMap();
+const nameIndex=()=>{const cs=db.customers||[];if(NX&&NX.arr===cs&&NX.n===cs.length&&Date.now()-NX.at<2000)return NX;const m=new Map();
+  cs.forEach(c=>{if(!c||c.archived||c.deleted)return;[c.name,c.nameEn,c.nameAr].forEach(n=>{const k=nkey(n);if(k.length<4)return;const l=m.get(k)||[];if(!l.includes(c))l.push(c);m.set(k,l)})});
+  return NX={arr:cs,n:cs.length,at:Date.now(),m}};
+// one customer with exactly this name, and that customer is NOT itself in the file under its own code (two codes with one name
+// are branches – «Company RAAJ AL-MUTAGAMLA» has five) → a suggestion the reviewer confirms or refuses. Two or more → none.
+OD.nameMatch=(name,rows)=>{const k=nkey(name);if(k.length<4)return null;const l=nameIndex().m.get(k)||[];if(!l.length)return null;
+  let codes=rows&&FC.get(rows);if(rows&&!codes){codes=new Set(rows.map(r=>S(r&&r.v&&r.v.data&&r.v.data.customerCode)));FC.set(rows,codes)}
+  const free=l.filter(c=>!codes||!codes.has(S(c.code)));
+  if(l.length===1&&free.length===1)return {suggestion:l[0],how:'name'};return {sameName:l.length,how:'name'}};
+
+// the extra words of an exception row in the preview (od1 exceptions; a name suggestion says it is only a name)
+OD.exWhat=(e,l)=>{l=l||{};
+  if(e.kind==='DATE_AFTER_STATEMENT')return ` · <b>${esc(e.date||l.date||'')}</b> &gt; ${G4.t('تاريخ الكشف')} ${esc(e.statementDate||'')}`;
+  if(e.kind==='SIGN_MISMATCH')return ` · ${OD.docLabel(e.docType)}`;
+  if(e.kind==='SUGGESTED_CUSTOMER'&&e.how==='name')return ` · <span class="g4-st warn">${G4.t('نفس اسم العميل (اقتراح فقط)')}</span> ${esc(l.customerName||'')}`;
+  if(e.kind==='UNMATCHED_CUSTOMER'&&e.sameName>1)return ` · <small>${G4.t('الاسم يطابق أكثر من عميل – لا ربط بالاسم')} (${e.sameName})</small>`;
+  if(e.kind==='UNMATCHED_CUSTOMER'&&l.customerName)return ` · ${esc(l.customerName)}`;
+  return ''};
+
+// ---------------------------------------------------------------- one approved statement per REP and week (the client sends one file per rep)
+const overlap=(a,b)=>{const A=Array.isArray(a)?a.map(String):null,B=Array.isArray(b)?b.map(String):null;return !A||!B||A.some(x=>B.includes(x))};
+OD.slotOf=(weekId,scope)=>{
+  const ups=G4.arr('outstandingUploads').filter(u=>u&&u.weekId===weekId&&u.status==='approved'&&overlap(u.scope==='all'?null:u.scope,scope))
+    .sort((a,b)=>S(b.approvedAt).localeCompare(S(a.approvedAt)));
+  if(ups.length)return {uploadId:ups[0].id,uploads:ups.map(u=>u.id),scope:ups[0].scope};
+  // the week's slot whose upload record has not reached this device: the earlier rule (one per sector) applies
+  const w=G4.arr('outstandingWeeks').find(x=>x&&x.id===weekId);
+  if(w&&w.uploadId&&!G4.arr('outstandingUploads').some(u=>u&&u.id===w.uploadId))return {uploadId:w.uploadId,uploads:[w.uploadId],scope:'all',legacy:true};
+  return null};
+OD.pendingSame=(weekId,scope)=>(DC()&&DC().jobs?DC().jobs():[]).filter(j=>j&&j.type==='outstanding'&&j.ov2&&j.status==='pending_approval'&&j.ov2.weekId===weekId&&overlap(j.ov2.scope,scope));
+OD.slotIds=(weekId,scope)=>Array.isArray(scope)&&scope.length?scope.map(r=>weekId+'@'+S(r)):[weekId];
+OD.weekNotice=(w,scope,sector)=>{const ups=G4.arr('outstandingUploads').filter(u=>u&&u.weekId===w.id&&u.status==='approved');
+  const repTxt=u=>u.scope==='all'||!Array.isArray(u.scope)?G4.t('كل المناديب'):u.scope.map(r=>esc(repLabel(r,null,true))).join('، ');
+  const pend=scope!==undefined?OD.pendingSame(w.id,scope):[];
+  return `<div class="notice" id="ov2Week" style="border-color:${w.slot?'#e6b84d':'var(--green)'}"><b>${G4.t('الأسبوع')}</b>: ${esc(w.start)} → ${esc(G4.addDays(w.start,6))} · ${G4.t('القطاع')} ${esc(sector)}<br>
+   ${ups.length?`${G4.t('كشوف معتمدة هذا الأسبوع')}: ${ups.map(u=>`${esc(u.fileName||u.id)} (${repTxt(u)})`).join(' · ')}<br>`:''}
+   ${w.slot?`<b>${G4.t('لهذا المندوب كشف معتمد هذا الأسبوع – الرفع الجديد تصحيح: يحتاج سببًا واعتمادًا من شخص آخر غير الرافع.')}</b>`
+     :G4.t('يُسمح بكشف معتمد واحد لكل مندوب في الأسبوع (الأحد – السبت). كشف مندوب آخر في نفس الأسبوع ليس تصحيحًا.')}
+   ${pend.length?`<br><span class="g4-st warn">${G4.t('كشف آخر لنفس المندوب بانتظار الاعتماد')}: ${pend.map(j=>esc(j.fileName)).join('، ')}</span>`:''}</div>`};
+// engine: the week slot(s) of an approved upload – a slot is created once; it changes only with an approved correction (rules)
+OD.commitSlots=(job,o,scope,sector)=>{const ups=G4.arr('outstandingUploads');const cov=Array.isArray(scope)?scope.map(String):null;
+  [...new Set(o.correctionOfAll||(o.correctionOf?[o.correctionOf]:[]))].forEach(id=>{const old=ups.find(x=>x&&x.id===id);if(!old)return;
+    const oldS=old.scope==='all'||!Array.isArray(old.scope)?null:old.scope.map(String);
+    if(!cov||(oldS&&oldS.every(r=>cov.includes(r)))){old.status='superseded';old.supersededBy=job.id}
+    else old.supersededReps=[...new Set([...(old.supersededReps||[]),...(oldS?oldS.filter(r=>cov.includes(r)):cov)])];
+    old.importId=job.id});
+  const weeks=G4.arr('outstandingWeeks');
+  OD.slotIds(o.weekId,scope).forEach(id=>{const w=weeks.find(x=>x&&x.id===id);const rep=id.includes('@')?id.slice(id.indexOf('@')+1):'';
+    if(!w)weeks.push({id,weekId:o.weekId,rep,sectorId:sector,uploadId:job.id,corrections:[],importId:job.id});
+    // the slot changes only with this approval (the rules check it); an upload approved while another of the same rep was
+    // already approved (both were waiting) is recorded as a correction of the slot, as before od1
+    else if(w.uploadId!==job.id){w.corrections=(w.corrections||[]).concat([{uploadId:job.id,replaced:w.uploadId,approvalId:job.approvalId,reason:o.reason||'',at:G4.now(),by:G4.email(),...(o.correctionOf?{}:{withoutRequest:true})}]);
+      w.uploadId=job.id;w.correctionApprovalId=job.approvalId;w.importId=job.id}
+  })};
+
+// ---------------------------------------------------------------- engine: the invoice register keeps what the file says about each document
+OD.lineEnrich=(d,l)=>{if(d)d.docType=OD.docType(l.invoiceNo)};
+const CNT={};
+OD.arEnrich=(ar,l,asOf,isNew,jobId)=>{
+  const t=OD.docType(l.invoiceNo||ar.invoiceNo);if(!ar.docType||ar.docType==='unknown')ar.docType=t;
+  if(S(l.customerName).trim())ar.customerName=S(l.customerName).trim();
+  if(ar.firstBalance==null){
+    if(isNew){ar.firstBalance=l.amount;ar.firstStatementDate=asOf;ar.firstBalanceFrom='statement'}
+    else{const h=(ar.history||[])[0];const full=(ar.history||[]).length>=((G4.ar&&G4.ar.HISTORY)||12);
+      ar.firstBalance=h&&Number.isFinite(Number(h.openBalance))?Number(h.openBalance):l.amount;ar.firstStatementDate=h&&h.statementDate||asOf;ar.firstBalanceFrom=full?'history-oldest-kept':'history'}}
+  if(l.dueDate&&!ar.dueDate)ar.dueDate=l.dueDate;if(S(l.sectionRep).trim()&&!ar.sectionRep)ar.sectionRep=S(l.sectionRep).trim();
+  ar.month=S(ar.invoiceDate||l.date).slice(0,7);
+  const c=CNT[jobId]=CNT[jobId]||{created:0,existing:0};if(isNew)c.created++;else c.existing++};
+OD.commitResult=(jobId,fresh)=>{const c=CNT[jobId]||{created:0,existing:0};delete CNT[jobId];const byType={},months={};
+  (fresh||[]).forEach(d=>{const t=d.docType||OD.docType(d.invoice);byType[t]=(byType[t]||0)+1;const m=S(d.date).slice(0,7);if(m)months[m]=(months[m]||0)+1});
+  return {arCreated:c.created,arExisting:c.existing,byType,months}};
+
+// ---------------------------------------------------------------- transactions and the customer financial profile (data for Smart Analytics)
+// One normalised list from the invoice register (every document ever seen in an approved statement, open or closed) plus open
+// statement lines that have no register entry (statements imported before GEN 4.2). Nothing is computed that the files do not say.
+const isClosed=st=>G4.ar&&G4.ar.isClosed?G4.ar.isClosed(st):/^CLOSED/.test(S(st));
+OD.transactions=(f)=>{f=f||{};const code=f.customer!=null?S(f.customer):null;const out=[];const seen=new Set();
+  G4.arr('arInvoices').forEach(a=>{if(!a||a.deleted||(code!=null&&S(a.customerCode)!==code))return;seen.add(S(a.id));
+    const fb=a.firstBalance!=null?Number(a.firstBalance):(a.history&&a.history[0]&&a.history[0].openBalance!=null?Number(a.history[0].openBalance):null);
+    out.push({key:S(a.id),customerCode:S(a.customerCode),ref:S(a.invoiceNo),date:S(a.invoiceDate).slice(0,10),month:S(a.invoiceDate).slice(0,7),docType:a.docType||OD.docType(a.invoiceNo),
+      originalAmount:Number.isFinite(Number(a.originalAmount))&&a.originalAmount!==null&&a.originalAmount!==''?Number(a.originalAmount):null,firstBalance:fb,
+      openBalance:isClosed(a.state)?0:r2(a.openBalance),state:S(a.state||'OPEN'),firstStatementDate:S(a.firstStatementDate||(a.history&&a.history[0]&&a.history[0].statementDate)||''),
+      lastStatementDate:S(a.lastStatementDate||''),repAtIssue:S(a.repAtIssue||''),sectionRep:S(a.sectionRep||''),source:'register'})});
+  (db.debts||[]).forEach(d=>{if(!d||d.outstandingImport===false||(code!=null&&S(d.customerCode)!==code))return;
+    const key=S(d.invoiceKey||(G4.ar&&G4.ar.keyOfDebt?G4.ar.keyOfDebt(d):d.id));if(seen.has(key))return;seen.add(key);const ref=/^OUT-/.test(S(d.invoice))?'':S(d.invoice);
+    out.push({key,customerCode:S(d.customerCode),ref,date:S(d.date).slice(0,10),month:S(d.date).slice(0,7),docType:d.docType||OD.docType(ref),
+      originalAmount:Number.isFinite(Number(d.originalInvoiceAmount))&&d.originalInvoiceAmount!=null&&d.originalInvoiceAmount!==''?Number(d.originalInvoiceAmount):null,
+      firstBalance:r2(d.amount),openBalance:r2(d.amount),state:'OPEN',firstStatementDate:S(d.statementDate||''),lastStatementDate:S(d.statementDate||''),
+      repAtIssue:S(d.repAtIssue||d.repCode||''),sectionRep:S(d.sectionRep||''),source:'statement'})});
+  return out.filter(t=>(!f.from||t.month>=f.from)&&(!f.to||t.month<=f.to)&&(!f.type||t.docType===f.type)&&(!f.rep||t.repAtIssue===S(f.rep)))};
+// the value of a sale as the files know it: the invoice amount when the file has that column, else the balance the first
+// statement showed (a lower bound: part may already have been paid when it was first seen)
+OD.valueOf=t=>t.originalAmount!=null?t.originalAmount:t.firstBalance;
+// customers with at least one SALE document dated in the month (purchase evidence for the next phase – not the full list
+// of buyers: an invoice paid before any statement is not in the files)
+OD.buyersIn=(month,f)=>{const m=new Map();OD.transactions(Object.assign({},f||{},{from:month,to:month,type:'invoice'})).forEach(t=>{const x=m.get(t.customerCode)||{count:0,value:0};x.count++;x.value=r2(x.value+(OD.valueOf(t)||0));m.set(t.customerCode,x)});return m};
+OD.months=list=>{const by=new Map();
+  list.forEach(t=>{if(!/^\d{4}-\d{2}$/.test(t.month))return;const x=by.get(t.month)||{month:t.month,invoices:0,invoiceValue:0,original:0,firstSeen:0,openNow:0,credits:0,creditValue:0,payments:0,paymentValue:0,unknown:0,unknownValue:0};
+    const v=OD.valueOf(t)||0;
+    if(t.docType==='invoice'){x.invoices++;x.invoiceValue=r2(x.invoiceValue+v);x.openNow=r2(x.openNow+(t.openBalance||0));if(t.originalAmount!=null)x.original++;else x.firstSeen++}
+    else if(t.docType==='credit'){x.credits++;x.creditValue=r2(x.creditValue+v)}else if(t.docType==='payment'){x.payments++;x.paymentValue=r2(x.paymentValue+v)}else{x.unknown++;x.unknownValue=r2(x.unknownValue+v)}
+    by.set(t.month,x)});
+  return [...by.values()].map(x=>Object.assign(x,{basis:x.invoices?(x.firstSeen?(x.original?'mixed':'firstSeen'):'original'):''})).sort((a,b)=>b.month.localeCompare(a.month))};
+OD.profile=(code,opt)=>{opt=opt||{};const k=S(code);const c=G4.customer?G4.customer(k):null;
+  const tx=OD.transactions({customer:k}).sort((a,b)=>b.date.localeCompare(a.date)||b.ref.localeCompare(a.ref));
+  const open=(db.debts||[]).filter(d=>d&&d.outstandingImport!==false&&S(d.customerCode)===k);
+  const asOf=open.map(d=>S(d.statementDate)).filter(Boolean).sort().pop()||(db.statementCutoffs&&db.statementCutoffs[k])||'';
+  const months=OD.months(tx);const latest=tx.find(t=>t.date)||null;const latestInv=tx.find(t=>t.date&&t.docType==='invoice')||null;
+  const to=opt.to||(latestInv?latestInv.month:latest?latest.month:''),from=opt.from||(to?OD.addMonths(to,-5):'');
+  const inP=months.filter(m=>(!from||m.month>=from)&&(!to||m.month<=to));
+  const period={from,to,invoices:inP.reduce((s,m)=>s+m.invoices,0),invoiceValue:r2(inP.reduce((s,m)=>s+m.invoiceValue,0)),credits:r2(inP.reduce((s,m)=>s+m.creditValue,0)),
+    payments:r2(inP.reduce((s,m)=>s+m.paymentValue,0)),months:inP.filter(m=>m.invoices).length};
+  const lim=[];
+  if(tx.length)lim.push('OPEN_ITEMS_ONLY');
+  if(tx.some(t=>t.docType==='invoice'&&t.originalAmount==null))lim.push('NO_ORIGINAL_AMOUNT');
+  if(tx.length&&tx.every(t=>!t.ref))lim.push('AGGREGATED_BALANCE');
+  if(tx.some(t=>t.docType==='unknown'))lim.push('UNCLASSIFIED_DOCUMENTS');
+  return {code:k,name:c?S(c.name):S((tx[0]||{}).customerName||''),repCode:c?S(c.repCode||''):'',asOf,
+    outstanding:{total:r2(open.reduce((s,d)=>s+(Number(d.amount)||0),0)),lines:open.length,unconfirmed:open.filter(d=>d.unconfirmed).length},
+    transactions:tx,months,latestDate:latest?latest.date:'',latestInvoiceDate:latestInv?latestInv.date:'',period,limitations:lim,
+    counts:{all:tx.length,invoices:tx.filter(t=>t.docType==='invoice').length,open:tx.filter(t=>t.openBalance).length,closed:tx.filter(t=>isClosed(t.state)).length}}};
+OD.addMonths=(m,n)=>{const [y,mo]=S(m).split('-').map(Number);if(!y||!mo)return '';const d=new Date(Date.UTC(y,mo-1+n,1));return d.toISOString().slice(0,7)};
+OD.LIMIT={OPEN_ITEMS_ONLY:'الكشف يعرض الفواتير المفتوحة فقط: فاتورة سُددت بالكامل قبل أي كشف لا تظهر هنا، فعدد مشتريات الشهر قد يكون أقل من الحقيقي.',
+  NO_ORIGINAL_AMOUNT:'الكشف لا يحتوي قيمة الفاتورة الأصلية: «قيمة الفواتير» هنا = الرصيد المفتوح يوم ظهرت الفاتورة أول مرة في كشف (حد أدنى للمبيعات، وليس قيمة مؤكدة).',
+  AGGREGATED_BALANCE:'الكشف لهذا العميل أرصدة بدون أرقام فواتير: رصيد مجمّع ولا يُعامل كمبيعات شهرية.',
+  UNCLASSIFIED_DOCUMENTS:'مستندات بمرجع غير معروف النوع لا تُحسب مبيعات ولا تحصيلًا (تظهر منفصلة).'};
+
+// ---------------------------------------------------------------- import preview: what the file is, how it was read, months, summary
+const pct=x=>Math.round((Number(x)||0)*100)+'%';
+const FIELDS=()=>T().fields;
+const fieldLabel=f=>G4.t((G4.pdf&&G4.pdf.FIELD_LABEL&&G4.pdf.FIELD_LABEL[f])||({customerName:'اسم العميل'})[f]||f);
+OD.columnsOf=s=>{if(s.xl){const pk=s.xl;return pk.head.length?pk.head.map((h,i)=>({i,text:S(h).trim()||('#'+(i+1)),field:Object.keys(pk.map).find(f=>pk.map[f]===i)||'',how:null}))
+    .map(c=>Object.assign(c,{how:c.field?pk.how[c.field]||null:null})):(pk.cols||[]).map(c=>({i:c.i,text:'#'+(c.i+1),field:Object.keys(pk.map).find(f=>pk.map[f]===c.i)||'',how:null})).map(c=>Object.assign(c,{how:c.field?pk.how[c.field]||null:null}))}
+  return ((s.meta&&s.meta.header)||[]).map((c,i)=>({i,text:S(c.text),field:c.field==='ignore'?'':c.field,how:c.auto||(c.field&&c.field!=='ignore'?{by:'header'}:null)}))};
+OD.monthRows=a=>{const reg=new Set(G4.arr('arInvoices').map(x=>x&&S(x.id)));
+  const by=new Map();a.accepted.forEach(l=>{const m=S(l.date).slice(0,7);if(!m)return;const x=by.get(m)||{month:m,invoices:0,invoiceValue:0,credits:0,creditValue:0,payments:0,paymentValue:0,unknown:0,unknownValue:0,known:0,fresh:0};
+    const t=OD.docType(l.invoiceNo);const v=Number(l.amount)||0;
+    if(t==='invoice'){x.invoices++;x.invoiceValue=r2(x.invoiceValue+v)}else if(t==='credit'){x.credits++;x.creditValue=r2(x.creditValue+v)}else if(t==='payment'){x.payments++;x.paymentValue=r2(x.paymentValue+v)}else{x.unknown++;x.unknownValue=r2(x.unknownValue+v)}
+    if(reg.has(S(l.key)))x.known++;else x.fresh++;by.set(m,x)});
+  return [...by.values()].sort((a,b)=>b.month.localeCompare(a.month))};
+OD.summary=a=>{const real=a.lines.filter(l=>l.state!=='merged');
+  return {accepted:a.accepted.length,fresh:a.compare.new,changed:a.compare.changed,unchanged:a.compare.unchanged,
+    duplicates:a.lines.filter(l=>l.state==='merged').length+real.filter(l=>l.flags.includes('DUPLICATE_CONFLICT')).length,
+    unmatched:real.filter(l=>l.flags.includes('UNMATCHED_CUSTOMER')||l.flags.includes('SUGGESTED_CUSTOMER')).length,
+    invalid:real.filter(l=>l.flags.some(f=>['UNREADABLE','INCOMPLETE','DATE_AFTER_STATEMENT'].includes(f))).length,
+    skipped:real.filter(l=>['out_of_scope','rejected'].includes(l.state)).length,undecided:real.filter(l=>l.state==='undecided').length,disappeared:a.compare.disappeared}};
+OD.previewBlocks=(s,a)=>{
+  const cols=OD.columnsOf(s),info=s.dateInfo||{},order=s.dateUsed||'';const sm=OD.summary(a);
+  const latest=a.lines.map(l=>S(l.date)).filter(Boolean).sort().pop()||'';
+  const tr=s.xl?s.xl.title:(s.meta&&s.meta.od&&s.meta.od.title)||null,trep=s.xl?s.xl.titleRep:(s.meta&&s.meta.od&&s.meta.od.titleRep)||'';
+  const tot=s.xl?s.xl.total:(s.meta&&s.meta.od&&s.meta.od.total)||null;
+  const hasOrig=a.lines.some(l=>l.originalAmount!=null),hasInv=cols.some(c=>c.field==='invoice');
+  const custs=new Set(a.lines.map(l=>l.customerCode).filter(Boolean));const aggregated=!hasInv&&a.lines.length>0&&custs.size===a.lines.filter(l=>l.state!=='merged').length;
+  const ORD={mdy:'شهر/يوم/سنة',dmy:'يوم/شهر/سنة','':'يوم/شهر/سنة (القاعدة المعتادة)'};
+  const chip=(l,v,cls,id)=>`<span class="g4-od-chip ${cls||''}" data-sum="${id}"><b>${v}</b> ${G4.t(l)}</span>`;
+  const months=OD.monthRows(a);
+  const canSel=!!s.xl;
+  return `<div class="card g4-od-in" id="ov2Od" style="margin:8px 0">
+   <h4>${G4.t('قراءة الملف')}</h4>
+   <div class="g4-od-facts">
+    <div>${s.isPdf?`PDF · ${(s.meta&&s.meta.pages)||'?'} ${G4.t('صفحة')}`:`Excel · ${G4.t('ورقة')} «${esc(s.xl.sheet)}» · ${G4.t('صف العناوين')} ${s.xl.headerRow>=0?s.xl.headerRow+1:'—'} · ${s.xl.count} ${G4.t('صف بيانات')}`}</div>
+    <div id="ov2OdTitle">${trep?`${G4.t('مندوب الكشف من عنوان الملف')}: <b>${esc(repLabel(trep,null,true))}</b> <small>«${esc(tr&&tr.text||'')}»</small>`
+      :tr&&tr.candidates&&tr.candidates.length>1?`<span class="g4-st warn">${G4.t('العنوان يحتوي أكثر من كود مندوب – لم يُعتمد أي منها')}: ${tr.candidates.map(esc).join('، ')}</span>`:`<span class="g4-muted">${G4.t('لا يوجد كود مندوب معروف في عنوان الملف')}</span>`}</div>
+    <div id="ov2OdTotal">${tot?`${G4.t('إجمالي مطبوع في آخر الملف')}${tot.labelled?'':' '+G4.t('(بدون كلمة «الإجمالي»)')}: <b>${fmt(tot.amount)}</b> · ${G4.t('المقروء')} ${fmt(a.grand.extracted)} ${a.grand.ok?'<span class="g4-st ok">✓</span>':'<span class="g4-st failed">✗</span>'}`:`<span class="g4-muted">${G4.t('لا يوجد إجمالي مطبوع في الملف')}</span>`}</div>
+    <div id="ov2OdDates">${G4.t('صيغة التاريخ')}: <b>${G4.t(ORD[order]||ORD[''])}</b>${info.order==='mdy'?` <small>(${G4.t('مثال من الملف')} ${esc(info.ex.mdy||'')} – ${G4.t('الرقم الثاني أكبر من 12 فلا يكون شهرًا')})</small>`:info.order==='dmy'?` <small>(${G4.t('مثال من الملف')} ${esc(info.ex.dmy||'')})</small>`:''}
+      ${info.order==='mixed'?`<br><span class="g4-st failed">${G4.t('الملف يخلط صيغتين للتاريخ – التواريخ التي لا تطابق تُرفض لكل سطر')}</span>`:''}
+      ${info.order==='unknown'?`<br><span class="g4-st warn">${G4.t('كل التواريخ أرقامها 12 أو أقل – لا يمكن إثبات الصيغة من الملف. اختر الصيغة الصحيحة:')}</span>`:''}
+      <select id="ov2OdOrder" aria-label="${G4.t('صيغة التاريخ')}"><option value="">${G4.t('تلقائي من الملف')}</option><option value="dmy" ${s.datePick==='dmy'?'selected':''}>${G4.t('يوم/شهر/سنة')}</option><option value="mdy" ${s.datePick==='mdy'?'selected':''}>${G4.t('شهر/يوم/سنة')}</option></select></div>
+    <div>${G4.t('آخر تاريخ حركة في الملف')}: <b>${esc(latest||'—')}</b> · ${G4.t('تاريخ الكشف')} <input type="date" id="ov2OdDate" value="${esc(s.statementDate)}" max="${esc(G4.today())}"></div>
+   </div>
+   <details ${cols.some(c=>c.how&&c.how.by!=='header')||(s.xl&&!s.xl.ok)?'open':''}><summary>${G4.t('ربط الأعمدة')} (${cols.filter(c=>c.field).length}/${cols.length})</summary>
+    <div class="tablewrap"><table id="ov2OdCols"><thead><tr><th>${G4.t('عنوان العمود في الملف')}</th><th>${G4.t('الحقل')}</th><th>${G4.t('كيف عُرف')}</th>${s.xl?`<th>${G4.t('أمثلة')}</th>`:''}</tr></thead><tbody>${
+     cols.map(c=>{const st=s.xl&&(s.xl.cols||[]).find(x=>x.i===c.i);return `<tr><td>${esc(c.text)}</td><td>${canSel?`<select data-odcol="${c.i}"><option value="">${G4.t('تجاهل')}</option>${FIELDS().map(f=>`<option value="${f}" ${c.field===f?'selected':''}>${fieldLabel(f)}</option>`).join('')}</select>`:esc(c.field?fieldLabel(c.field):G4.t('تجاهل'))}</td>
+      <td>${c.how?`<span class="g4-st ${c.how.by==='header'||c.how.by==='person'||c.how.by==='profile'?'ok':'requires_review'}">${G4.t(OD.HOW[c.how.by]||c.how.by)}</span>${c.how.share!=null?' <small>'+pct(c.how.share)+'</small>':''}`:'—'}</td>
+      ${s.xl?`<td class="g4-muted">${esc((st&&st.examples||[]).join(' · ').slice(0,90))}</td>`:''}</tr>`}).join('')}</tbody></table></div>
+    ${canSel&&G4.can('datacenter','import')?`<label class="g4-muted"><input type="checkbox" id="ov2OdRemember"> ${G4.t('تذكّر هذا الربط لنفس شكل الملف')}</label>`:''}</details>
+   ${aggregated?`<div class="notice" id="ov2OdAgg" style="border-color:#e6b84d">${G4.t('الملف يحتوي رصيدًا واحدًا لكل عميل بدون أرقام فواتير: يُستورد كرصيد مجمّع ولا يُحسب كمبيعات شهرية.')}</div>`:''}
+   <h4>${G4.t('ملخص الاستيراد')}</h4>
+   <div class="g4-od-chips" id="ov2OdSum">${chip('ستُعتمد',sm.accepted,'ok','accepted')}${chip('جديدة',sm.fresh,'','fresh')}${chip('مسجلة من كشف سابق (لن تتكرر)',sm.unchanged,'','unchanged')}${chip('تغير رصيدها',sm.changed,'','changed')}
+    ${chip('مكررة في الملف',sm.duplicates,sm.duplicates?'warn':'','duplicates')}${chip('غير مرتبطة بعميل',sm.unmatched,sm.unmatched?'warn':'','unmatched')}${chip('غير صالحة',sm.invalid,sm.invalid?'bad':'','invalid')}
+    ${chip('متخطاة',sm.skipped,'','skipped')}${sm.undecided?chip('تحتاج قرارًا',sm.undecided,'bad','undecided'):''}${chip('اختفت من الكشف',sm.disappeared,sm.disappeared?'warn':'','disappeared')}</div>
+   <h4>${G4.t('الحركات حسب شهر تاريخها الفعلي')}</h4>
+   <p class="g4-muted">${G4.t('كل حركة تُسجل في شهر تاريخها في الملف، وليس شهر رفع الكشف.')} ${hasOrig?'':G4.t('المبالغ = الرصيد المفتوح في هذا الكشف (الملف لا يحتوي قيمة الفاتورة الأصلية).')}</p>
+   <div class="tablewrap" style="max-height:300px"><table id="ov2OdMonths"><thead><tr><th>${G4.t('الشهر')}</th><th>${G4.t('فواتير مبيعات')}</th><th>${G4.t('رصيدها')}</th><th>${G4.t('إشعارات دائنة')}</th><th>${G4.t('دفعات')}</th><th>${G4.t('غير مصنف')}</th><th>${G4.t('جديدة / مسجلة')}</th></tr></thead><tbody>${
+    months.map(m=>`<tr data-month="${m.month}"><td>${m.month}</td><td>${m.invoices}</td><td>${fmt(m.invoiceValue)}</td><td>${m.credits?m.credits+' · '+fmt(m.creditValue):'—'}</td><td>${m.payments?m.payments+' · '+fmt(m.paymentValue):'—'}</td><td>${m.unknown?m.unknown+' · '+fmt(m.unknownValue):'—'}</td><td>${m.fresh} / ${m.known}</td></tr>`).join('')||`<tr><td colspan="7">—</td></tr>`}</tbody></table></div>
+  </div>`};
+OD.wirePreview=(el,s,again)=>{
+  const o=el.querySelector('#ov2OdOrder');if(o)o.onchange=()=>{s.datePick=o.value;again()};
+  const d=el.querySelector('#ov2OdDate');if(d)d.onchange=()=>{if(!d.value)return;s.statementDate=d.value;again()};
+  el.querySelectorAll('[data-odcol]').forEach(x=>x.onchange=()=>{const i=+x.dataset.odcol,f=x.value,pk=s.xl;
+    Object.keys(pk.map).forEach(k=>{if(pk.map[k]===i||(f&&k===f)){delete pk.map[k];delete pk.how[k]}});
+    if(f){pk.map[f]=i;pk.how[f]={by:'person'}}
+    OD.finishTable(pk);s.raw=OD.rows(pk);s.decisions={lines:{},totals:{},known:{},codes:s.decisions&&s.decisions.codes};
+    const rm=el.querySelector('#ov2OdRemember');s.rememberMap=!!(rm&&rm.checked);again()});
+  const rm=el.querySelector('#ov2OdRemember');if(rm)rm.onchange=()=>{s.rememberMap=rm.checked}};
+// a sheet whose required columns could not be found: the person maps them (nothing is imported before that)
+OD.readSheet=(pv,book,f,go)=>{const pk=OD.pickTable(book);
+  if(!pk.any)throw new Error(G4.t('الملف لا يحتوي على صفوف بيانات.'));
+  if(pk.ok)return go(pk);
+  const draw=()=>{const cols=pk.cols||[];
+    pv.innerHTML=`<div class="card g4-od-in" id="ov2OdMap"><h3>${G4.t('ربط أعمدة الكشف')}: ${esc(f.name)}</h3>
+     <div class="notice" style="border-color:#e6b84d">${G4.t('لم تُعرف كل الأعمدة المطلوبة تلقائيًا')}: ${OD.REQ.filter(x=>pk.map[x]==null).map(fieldLabel).join('، ')}. ${G4.t('اربطها يدويًا ثم تابع – لا يُحفظ شيء قبل المعاينة والاعتماد.')}</div>
+     <p class="g4-muted">${G4.t('ورقة')} «${esc(pk.sheet)}» · ${G4.t('صف العناوين')} ${pk.headerRow>=0?pk.headerRow+1:'—'}</p>
+     <div class="tablewrap"><table><thead><tr><th>${G4.t('العمود')}</th><th>${G4.t('الحقل')}</th><th>${G4.t('أمثلة')}</th></tr></thead><tbody>${
+      cols.map(c=>{const fld=Object.keys(pk.map).find(k=>pk.map[k]===c.i)||'';return `<tr><td>${esc(c.head||('#'+(c.i+1)))}</td><td><select data-odmap="${c.i}"><option value="">${G4.t('تجاهل')}</option>${FIELDS().map(x=>`<option value="${x}" ${fld===x?'selected':''}>${fieldLabel(x)}</option>`).join('')}</select></td><td class="g4-muted">${esc(c.examples.join(' · ').slice(0,90))}</td></tr>`}).join('')}</tbody></table></div>
+     ${G4.can('datacenter','import')?`<label class="g4-muted"><input type="checkbox" id="ov2OdMapRemember"> ${G4.t('تذكّر هذا الربط لنفس شكل الملف')}</label>`:''}
+     <div class="g4-actions"><button class="btn" id="ov2OdMapGo">${G4.t('تطبيق الربط ومعاينة')}</button></div></div>`;
+    pv.querySelectorAll('[data-odmap]').forEach(x=>x.onchange=()=>{const i=+x.dataset.odmap,v=x.value;Object.keys(pk.map).forEach(k=>{if(pk.map[k]===i||(v&&k===v)){delete pk.map[k];delete pk.how[k]}});if(v){pk.map[v]=i;pk.how[v]={by:'person'}}draw()});
+    G4.$('ov2OdMapGo').onclick=()=>{const miss=OD.REQ.filter(x=>pk.map[x]==null);if(miss.length)return alert(G4.t('اربط الأعمدة المطلوبة')+': '+miss.map(fieldLabel).join('، '));
+      try{OD.finishTable(pk);const rm=G4.$('ov2OdMapRemember');if(rm&&rm.checked)OD.remember(pk);go(pk)}
+      catch(err){pv.innerHTML=`<div class="notice" style="border-color:var(--red)">${G4.t('تم رفض الملف ولم يتغير شيء')}: ${esc(err.message||err)}</div>`;G4.logError(err,'od1-map')}}};
+  draw()};
+// a person's mapping of this header layout, kept with the PDF column profiles (same configuration store, same permission)
+OD.remember=pk=>{if(!pk||pk.headerRow<0||!G4.pdf||!G4.pdf.saveProfile||!G4.can('datacenter','import'))return null;const h=xlHeader(pk.head);
+  Object.entries(pk.map).forEach(([f,i])=>{if(h.cols[i])h.cols[i].field=f});return G4.pdf.saveProfile('Excel: '+h.cols.map(c=>c.text).join(' | ').slice(0,80),h)};
+// what the file was understood as, kept on the job (the approver and the history see the same)
+OD.jobInfo=(s,a)=>{if(s.xl&&s.rememberMap)try{OD.remember(s.xl)}catch(e){}
+  const info=s.dateInfo||{};const tr=s.xl?s.xl.title:(s.meta&&s.meta.od&&s.meta.od.title)||null;const tot=s.xl?s.xl.total:(s.meta&&s.meta.od&&s.meta.od.total)||null;
+  const types={};a.accepted.forEach(l=>{const t=OD.docType(l.invoiceNo);types[t]=(types[t]||0)+1});
+  return {v:1,source:s.isPdf?'pdf':'excel',sheet:s.xl?S(s.xl.sheet):'',headerRow:s.xl&&s.xl.headerRow>=0?s.xl.headerRow+1:null,
+    columns:OD.columnsOf(s).filter(c=>c.field).map(c=>({text:c.text,field:c.field,by:c.how?c.how.by:''})),
+    titleRep:s.xl?S(s.xl.titleRep):S(s.meta&&s.meta.od&&s.meta.od.titleRep||''),title:tr?S(tr.text).slice(0,120):'',total:tot?tot.amount:null,
+    dateOrder:S(info.order||''),datePick:S(s.datePick||''),dateUsed:S(s.dateUsed||''),latestDate:a.lines.map(l=>S(l.date)).filter(Boolean).sort().pop()||'',
+    docTypes:types,months:OD.monthRows(a).map(m=>({month:m.month,invoices:m.invoices,invoiceValue:m.invoiceValue,credits:m.credits,payments:m.payments,unknown:m.unknown})),summary:OD.summary(a)}};
+OD.jobInfoHtml=(od,res)=>!od?'':`<div class="card g4-od-in" style="margin:8px 0"><h4>${G4.t('قراءة الملف')}</h4>
+  <p class="g4-muted">${esc(od.source==='pdf'?'PDF':'Excel'+(od.sheet?' · '+od.sheet:''))} · ${G4.t('صيغة التاريخ')}: ${esc(od.dateUsed==='mdy'?G4.t('شهر/يوم/سنة'):G4.t('يوم/شهر/سنة'))}${od.titleRep?` · ${G4.t('مندوب الكشف من عنوان الملف')}: ${esc(od.titleRep)}`:''}${od.total!=null?` · ${G4.t('إجمالي مطبوع')}: ${fmt(od.total)}`:''}</p>
+  <p class="g4-muted">${(od.columns||[]).map(c=>`${esc(c.text)} → ${fieldLabel(c.field)}${c.by&&c.by!=='header'?' ('+G4.t(OD.HOW[c.by]||c.by)+')':''}`).join(' · ')}</p>
+  ${res&&res.od?`<p>${G4.t('سجل الفواتير')}: ${res.od.arCreated} ${G4.t('جديدة')} · ${res.od.arExisting} ${G4.t('مسجلة من قبل')}</p>`:''}
+  ${(od.months||[]).length?`<p class="g4-muted">${od.months.map(m=>`${m.month}: ${m.invoices}`).join(' · ')}</p>`:''}</div>`;
+
+// ---------------------------------------------------------------- customer financial profile (customer statement page)
+const PER={};
+OD.profileCard=code=>{const p=OD.profile(code,PER[code]||{});const per=p.period;
+  const k=(l,v,small,cls)=>`<div class="g4-kpi ${cls||''}"><div class="mut">${G4.t(l)}</div><div class="val">${v}</div>${small?`<small>${small}</small>`:''}</div>`;
+  const inP=m=>(!per.from||m.month>=per.from)&&(!per.to||m.month<=per.to);
+  return `<div class="card g4-od-in" id="g4OdProfile" data-code="${esc(code)}" style="margin-top:10px"><h3>${G4.t('الملف المالي من كشوف Outstanding')}</h3>
+   ${!p.transactions.length&&!p.outstanding.lines?`<p class="g4-muted">${G4.t('لا توجد حركات من كشوف Outstanding لهذا العميل بعد.')}</p>`:`
+   <div class="g4-grid">${k('الرصيد المفتوح',fmt(p.outstanding.total),(p.asOf?G4.t('حسب كشف')+' '+esc(p.asOf):'')+(p.outstanding.unconfirmed?' · '+p.outstanding.unconfirmed+' '+G4.t('غير مؤكدة'):''),'warn')}
+    ${k('فواتير مبيعات مسجلة',p.counts.invoices,p.counts.open+' '+G4.t('مفتوحة')+' · '+p.counts.closed+' '+G4.t('مقفلة'))}
+    ${k('آخر حركة',esc(p.latestDate||'—'),p.latestInvoiceDate?G4.t('آخر فاتورة')+' '+esc(p.latestInvoiceDate):'')}
+    ${k('مبيعات الفترة',fmt(per.invoiceValue),per.invoices+' '+G4.t('فاتورة')+' · '+per.months+' '+G4.t('شهر بمشتريات'),'ok')}</div>
+   <div class="g4-form"><div><label>${G4.t('من شهر')}</label><input type="month" id="g4OdFrom" value="${esc(per.from)}"></div><div><label>${G4.t('إلى شهر')}</label><input type="month" id="g4OdTo" value="${esc(per.to)}"></div></div>
+   <div class="tablewrap" style="max-height:320px"><table id="g4OdMonths"><thead><tr><th>${G4.t('الشهر')}</th><th>${G4.t('فواتير مبيعات')}</th><th>${G4.t('قيمة الفواتير')}*</th><th>${G4.t('مفتوح منها الآن')}</th><th>${G4.t('إشعارات دائنة')}</th><th>${G4.t('دفعات')}</th></tr></thead><tbody>${
+    p.months.map(m=>`<tr data-month="${m.month}" class="${inP(m)?'g4-od-on':''}"><td>${m.month}</td><td>${m.invoices}</td><td>${m.invoices?fmt(m.invoiceValue):'—'}${m.basis==='mixed'?' <small>('+G4.t('مختلط')+')</small>':''}</td><td>${m.invoices?fmt(m.openNow):'—'}</td><td>${m.credits?m.credits+' · '+fmt(m.creditValue):'—'}</td><td>${m.payments?m.payments+' · '+fmt(m.paymentValue):'—'}</td></tr>`).join('')||`<tr><td colspan="6">—</td></tr>`}</tbody>
+    <tfoot><tr><th>${G4.t('الفترة')} ${esc(per.from||'…')} → ${esc(per.to||'…')}</th><th>${per.invoices}</th><th>${fmt(per.invoiceValue)}</th><th></th><th>${fmt(per.credits)}</th><th>${fmt(per.payments)}</th></tr></tfoot></table></div>
+   <details><summary>${G4.t('كل الحركات المسجلة')} (${p.transactions.length})</summary><div class="tablewrap" style="max-height:320px"><table id="g4OdTx"><thead><tr><th>${G4.t('التاريخ')}</th><th>${G4.t('المرجع')}</th><th>${G4.t('النوع')}</th><th>${G4.t('أول رصيد ظهر')}</th><th>${G4.t('قيمة الفاتورة')}</th><th>${G4.t('المفتوح الآن')}</th><th>${G4.t('الحالة')}</th><th>${G4.t('أول / آخر كشف')}</th><th>${G4.t('المندوب وقت الإصدار')}</th></tr></thead><tbody>${
+    p.transactions.slice(0,400).map(t=>`<tr><td>${esc(t.date)}</td><td>${esc(t.ref||'—')}</td><td>${OD.docLabel(t.docType)}</td><td>${fmt(t.firstBalance)}</td><td>${fmt(t.originalAmount)}</td><td>${fmt(t.openBalance)}</td><td>${esc(G4.ar&&G4.ar.reasonText?({OPEN:G4.t('مفتوحة'),MISSING_UNCONFIRMED:G4.t('غير مؤكدة')})[t.state]||G4.t(isClosed(t.state)?'مقفلة':t.state):t.state)}</td><td>${esc(t.firstStatementDate||'—')} / ${esc(t.lastStatementDate||'—')}</td><td>${esc(t.repAtIssue||'—')}</td></tr>`).join('')}</tbody></table></div></details>
+   ${p.limitations.length?`<ul class="g4-muted g4-od-lim">${p.limitations.map(l=>`<li>${G4.t(OD.LIMIT[l]||l)}</li>`).join('')}</ul>`:''}`}</div>`};
+OD.wireProfile=(el,code)=>{const box=el.querySelector('#g4OdProfile');if(!box)return;
+  const redraw=()=>{const b=el.querySelector('#g4OdProfile');if(!b)return;const t=document.createElement('div');t.innerHTML=OD.profileCard(code);b.replaceWith(t.firstElementChild);OD.wireProfile(el,code)};
+  const f=box.querySelector('#g4OdFrom'),t=box.querySelector('#g4OdTo');
+  const set=()=>{PER[code]={from:f.value||'',to:t.value||''};if(PER[code].from&&PER[code].to&&PER[code].from>PER[code].to)PER[code]={from:PER[code].to,to:PER[code].from};redraw()};
+  if(f)f.onchange=set;if(t)t.onchange=set};
+
+// ---------------------------------------------------------------- style (existing tokens; a short fade, none when the user asks for less motion)
+try{if(typeof document!=='undefined'&&document.head&&!document.getElementById('g4OdCss')){const st=document.createElement('style');st.id='g4OdCss';
+  st.textContent=`.g4-od-in{animation:g4OdIn .25s ease-out}@keyframes g4OdIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.g4-od-facts{display:grid;gap:6px;margin:6px 0 8px}.g4-od-facts select,.g4-od-facts input{margin-inline-start:6px;max-width:100%}
+.g4-od-chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}.g4-od-chip{border:1px solid var(--line,#ddd);border-radius:999px;padding:3px 10px;font-size:13px;background:var(--card,#fff);transition:transform .15s}
+.g4-od-chip b{font-variant-numeric:tabular-nums}.g4-od-chip.ok{border-color:var(--green,#2e7d32)}.g4-od-chip.warn{border-color:#e6b84d}.g4-od-chip.bad{border-color:var(--red,#c62828)}
+#g4OdMonths tr.g4-od-on td{font-weight:600}.g4-od-lim{margin:8px 0 0;padding-inline-start:18px}
+@media (prefers-reduced-motion:reduce){.g4-od-in{animation:none}.g4-od-chip{transition:none}}`;document.head.appendChild(st)}}catch(e){}
+
+// ---------------------------------------------------------------- English texts (an existing translation is never replaced)
+const D=G4.DICT||{},add=o=>{const n={};Object.keys(o).forEach(k=>{if(!(k in D))n[k]=o[k]});if(G4.dict)G4.dict(n)};
+add({'فاتورة مبيعات':'Sales invoice','إشعار دائن / مرتجع':'Credit note / return','سند قبض / دفعة':'Receipt / payment','مستند غير مصنف':'Unclassified document',
+  'اسم العمود':'column name','القيم أكواد عملاء في القاعدة':'values are customer codes of the master','القيم تواريخ':'values are dates','القيم أرقام مستندات':'values are document numbers',
+  'القيم أكواد':'values are codes','العمود الرقمي الوحيد':'the only numeric column','القيم أسماء':'values are names','ربط محفوظ لنفس شكل الملف':'saved mapping of this layout','اختيار المستخدم':'chosen by the user',
+  'كشوف معتمدة هذا الأسبوع':'Statements approved this week','لهذا المندوب كشف معتمد هذا الأسبوع – الرفع الجديد تصحيح: يحتاج سببًا واعتمادًا من شخص آخر غير الرافع.':'This rep already has an approved statement this week – a new upload is a correction: it needs a reason and approval by someone other than the uploader.',
+  'يُسمح بكشف معتمد واحد لكل مندوب في الأسبوع (الأحد – السبت). كشف مندوب آخر في نفس الأسبوع ليس تصحيحًا.':'One approved statement per rep per week (Sunday – Saturday). Another rep\'s statement in the same week is not a correction.',
+  'كشف آخر لنفس المندوب بانتظار الاعتماد':'Another statement of the same rep is waiting for approval',
+  'قراءة الملف':'How the file was read','صفحة':'page','ورقة':'sheet','صف العناوين':'header row','صف بيانات':'data rows','صف':'row',
+  'مندوب الكشف من عنوان الملف':'Statement rep from the file title','العنوان يحتوي أكثر من كود مندوب – لم يُعتمد أي منها':'The title holds more than one rep code – none was used','لا يوجد كود مندوب معروف في عنوان الملف':'No known rep code in the file title',
+  'إجمالي مطبوع في آخر الملف':'Total printed at the end of the file','(بدون كلمة «الإجمالي»)':'(without the word «total»)','لا يوجد إجمالي مطبوع في الملف':'No printed total in the file',
+  'صيغة التاريخ':'Date format','شهر/يوم/سنة':'month/day/year','يوم/شهر/سنة':'day/month/year','يوم/شهر/سنة (القاعدة المعتادة)':'day/month/year (the usual rule)','مثال من الملف':'example from the file',
+  'الرقم الثاني أكبر من 12 فلا يكون شهرًا':'the second number is above 12, so it cannot be a month','الملف يخلط صيغتين للتاريخ – التواريخ التي لا تطابق تُرفض لكل سطر':'The file mixes two date formats – dates that do not fit are refused line by line',
+  'كل التواريخ أرقامها 12 أو أقل – لا يمكن إثبات الصيغة من الملف. اختر الصيغة الصحيحة:':'Every date has numbers of 12 or less – the file cannot prove its format. Choose the right one:','تلقائي من الملف':'Automatic (from the file)',
+  'آخر تاريخ حركة في الملف':'Latest transaction date in the file','كيف عُرف':'How it was recognised','أمثلة':'Examples','تجاهل':'Ignore','تذكّر هذا الربط لنفس شكل الملف':'Remember this mapping for this file layout',
+  'الملف يحتوي رصيدًا واحدًا لكل عميل بدون أرقام فواتير: يُستورد كرصيد مجمّع ولا يُحسب كمبيعات شهرية.':'The file has one balance per customer and no invoice numbers: it is imported as an aggregated balance and is not counted as monthly sales.',
+  'ملخص الاستيراد':'Import summary','ستُعتمد':'to import','جديدة':'new','مسجلة من كشف سابق (لن تتكرر)':'already registered by an earlier statement (not duplicated)','تغير رصيدها':'balance changed',
+  'مكررة في الملف':'duplicated in the file','غير مرتبطة بعميل':'not linked to a customer','غير صالحة':'invalid','متخطاة':'skipped','تحتاج قرارًا':'need a decision','اختفت من الكشف':'disappeared from the statement',
+  'الحركات حسب شهر تاريخها الفعلي':'Transactions by the month of their own date','كل حركة تُسجل في شهر تاريخها في الملف، وليس شهر رفع الكشف.':'Every transaction is recorded in the month of its date in the file, not the month the statement is uploaded.',
+  'المبالغ = الرصيد المفتوح في هذا الكشف (الملف لا يحتوي قيمة الفاتورة الأصلية).':'Amounts = the open balance in this statement (the file has no original invoice amount).',
+  'فواتير مبيعات':'Sales invoices','رصيدها':'their balance','إشعارات دائنة':'Credit notes','دفعات':'Payments','غير مصنف':'Unclassified','جديدة / مسجلة':'new / registered',
+  'ربط أعمدة الكشف':'Map the statement columns','لم تُعرف كل الأعمدة المطلوبة تلقائيًا':'Not every required column was recognised automatically','اربطها يدويًا ثم تابع – لا يُحفظ شيء قبل المعاينة والاعتماد.':'Map them by hand and continue – nothing is saved before the preview and the approval.',
+  'العمود':'Column','سجل الفواتير':'Invoice register','مسجلة من قبل':'registered before','إجمالي مطبوع':'Printed total',
+  'الملف المالي من كشوف Outstanding':'Financial profile from the Outstanding statements','لا توجد حركات من كشوف Outstanding لهذا العميل بعد.':'No transactions from Outstanding statements for this customer yet.',
+  'الرصيد المفتوح':'Open balance','حسب كشف':'per statement of','فواتير مبيعات مسجلة':'Registered sales invoices','مفتوحة':'open','مقفلة':'closed','آخر حركة':'Latest transaction','آخر فاتورة':'latest invoice',
+  'مبيعات الفترة':'Sales in the period','شهر بمشتريات':'months with purchases','من شهر':'From month','إلى شهر':'To month','قيمة الفواتير':'Invoice value','مفتوح منها الآن':'still open','مختلط':'mixed',
+  'الفترة':'Period','كل الحركات المسجلة':'All registered transactions','المرجع':'Reference','أول رصيد ظهر':'First balance seen','المفتوح الآن':'Open now','أول / آخر كشف':'First / last statement','غير مؤكدة':'unconfirmed',
+  'تاريخ الحركة بعد تاريخ الكشف':'Transaction dated after the statement date','إشارة الرصيد لا تناسب نوع المستند':'The balance sign does not fit the document type','نفس الاسم':'same name','نفس اسم العميل (اقتراح فقط)':'same customer name (suggestion only)',
+  'الاسم يطابق أكثر من عميل – لا ربط بالاسم':'The name matches more than one customer – no link by name',
+  'أعمدة عُرفت من محتواها':'Columns recognised from their content','راجعها قبل المتابعة':'check them before you continue','من المحتوى':'from the content',
+  [OD.LIMIT.OPEN_ITEMS_ONLY]:'The statement shows open invoices only: an invoice fully paid before any statement does not appear here, so the purchases of a month may be under-counted.',
+  [OD.LIMIT.NO_ORIGINAL_AMOUNT]:'The statement has no original invoice amount: «invoice value» here = the open balance on the day the invoice first appeared in a statement (a lower bound of the sale, not a confirmed value).',
+  [OD.LIMIT.AGGREGATED_BALANCE]:'This customer\'s statement lines have no invoice numbers: an aggregated balance, not counted as monthly sales.',
+  [OD.LIMIT.UNCLASSIFIED_DOCUMENTS]:'Documents whose reference type is unknown are counted neither as sales nor as payments (shown separately).'});
+if(G4.codes&&G4.codes.HOW)G4.codes.HOW.name='نفس اسم العميل (اقتراح فقط)';
+})();
+</script>
+<script type="text/x-marami-deferred">
+// ===== MARAMI GEN 4.5 (mc1) – Monthly customer classification: PURCHASED / TARGET / NEEDS REVIEW from the Outstanding statements + the daily sales =====
+// Owner decision 2026-12-08 (after the od1 verification). A separate, clearly identified report in the Reports center:
+// it READS the approved daily sales (db.sales) and the invoice register of the approved Outstanding statements (G4.od) and
+// writes nothing – the official sales figures, targets, the 30-day targeting cycle, collections and the customer master are
+// untouched. The month is the calendar month of the document's own date (never the upload date).
+// One sale counted once: same customer + same invoice (document kind + number, see mkey) in both sources = ONE invoice (amount of the
+// daily sale = the full invoice); the same reference under two customers = ambiguous (counted for nobody, both to review);
+// a daily sale without a reference is the same as a statement invoice of the same customer, date and amount; otherwise a
+// possible overlap is shown as an uncertain amount (lowest – highest), never added silently.
+(function(){
+'use strict';
+if(!G4.od||!G4.ledger)return;
+const {esc}=G4;
+const OD=G4.od,L=G4.ledger;
+const MC=G4.mc={};
+const S=v=>String(v==null?'':v);
+const r2=x=>Math.round((Number(x)||0)*100)/100;
+const key=v=>{const s=S(v).trim();return s?(L.docKey?L.docKey(s):s.toUpperCase()):''};
+// the matching key of a reference = the document kind + its number, whatever the writing: the client's statement writes
+// «SV-624121/INV-624121», a daily sale may say «SV-624121», «SV 624121», «sv-٦٢٤١٢١» or «624121» – ONE invoice. A credit note /
+// payment has its own numbering («CN-624121» is another document). A reference that is not «prefix + number» keeps its full text.
+const KIND={SV:'I',INV:'I',SI:'I',SINV:'I',CN:'C',MFIC:'C',CRN:'C',SRN:'C',RET:'C',CM:'C',CPV:'P',RV:'P',RCV:'P',RCPT:'P',REC:'P',PMT:'P'};
+const mkey=(v,sale)=>{const k=key(v);if(!k)return '';
+  const parts=k.split('/').map(p=>p.replace(/[-_.]/g,'').match(/^([A-Z]*)0*(\d+)$/)).filter(Boolean);if(!parts.length)return 'R:'+k;
+  const kinds=parts.map(m=>m[1]?(KIND[m[1]]||'U'+m[1]):(sale?'I':'N'));const i=Math.max(0,kinds.indexOf('I'));return kinds[i]+':'+parts[i][2]};
+MC.matchKey=mkey;
+const ISO=/^\d{4}-\d{2}-\d{2}/;
+const official=d=>typeof isOfficialRecordDate!=='function'||isOfficialRecordDate(d);
+
+MC.CLASS={PURCHASED:'PURCHASED',TARGET:'TARGET',REVIEW:'REVIEW',OUT:'OUT'};
+MC.LABEL={PURCHASED:'اشترى في الشهر',TARGET:'مستهدف',REVIEW:'يحتاج مراجعة',OUT:'خارج القاعدة النشطة'};
+MC.ORDER={PURCHASED:0,REVIEW:1,TARGET:2,OUT:3};
+MC.REASON={
+  AMBIGUOUS_REF:'نفس رقم الفاتورة مسجل لعميل آخر',
+  DATE_MISMATCH:'نفس الفاتورة بتاريخين في شهرين مختلفين (الكشف / المبيعات اليومية)',
+  UNCLASSIFIED:'مستند في الكشف نوعه غير معروف (ليس SV / INV) – لا يُعتبر بيعًا',
+  NO_REF_BALANCE:'رصيد في الكشف بدون رقم فاتورة – لا يُعتبر بيعًا',
+  NON_POSITIVE:'فاتورة بقيمة صفر أو سالبة',
+  DUP_OUT:'نفس رقم الفاتورة مرتين في سجل الكشوف',
+  PENDING_SALE:'فاتورة مبيعات بانتظار الاعتماد',
+  UNKNOWN_CUSTOMER:'كود عميل غير موجود في قاعدة العملاء',
+  NO_REP:'العميل بدون مندوب',
+  UNKNOWN_REP:'مندوب العميل غير موجود',
+  REP_INACTIVE:'مندوب العميل غير نشط',
+  UNKNOWN_STATUS:'حالة العميل غير معروفة',
+  AMOUNT_MISMATCH:'قيمة الفاتورة في الكشف تختلف عن المبيعات اليومية',
+  BALANCE_ABOVE_SALE:'رصيد الفاتورة في الكشف أكبر من قيمتها في المبيعات اليومية',
+  OVERLAP:'فاتورة يومية بدون رقم وفاتورة كشف غير مطابقة لنفس العميل في الشهر – قد تكون نفس الفاتورة',
+  DUP_SALE:'فاتورة مكررة في المبيعات اليومية (حُسبت مرة واحدة)'};
+// reasons that make a document unusable for the month (the customer goes to review when nothing else is confirmed)
+const BLOCK=new Set(['AMBIGUOUS_REF','DATE_MISMATCH','UNCLASSIFIED','NO_REF_BALANCE','NON_POSITIVE','DUP_OUT']);
+
+// the active customer base: «نشط» (or no status, the app's default) and not archived. Inactive / archived / stopped /
+// prospect customers are outside it; any other status is unknown → review (never a target by guess)
+const OUT_WORDS=['غير نشط','غير نشطة','غير فعال','غير فعالة','مؤرشف','متوقف','موقوف','محتمل'];
+MC.base=c=>{if(!c)return {base:'review',reason:'UNKNOWN_CUSTOMER'};if(c.archived)return {base:'out',reason:''};
+  const st=S(c.status).trim();if(!st||st==='نشط'||/^active$/i.test(st))return {base:'active',reason:''};
+  if(OUT_WORDS.includes(st)||/inactive|not active|archived|stopped|prospect/i.test(st))return {base:'out',reason:''};
+  return {base:'review',reason:'UNKNOWN_STATUS'}};
+MC.repIssue=c=>{const rc=S(c&&c.repCode).trim();if(!rc)return 'NO_REP';const r=G4.rep?G4.rep(rc):null;if(!r)return 'UNKNOWN_REP';return r.active===false?'REP_INACTIVE':''};
+
+// ---------------------------------------------------------------- every sales document of both sources, matched once
+MC.build=()=>{
+  const flag=(t,k)=>{if(!t.flags.includes(k))t.flags.push(k)};
+  const docs=[];
+  // 1. the Outstanding statements: invoice register (every document ever seen in an approved statement, open or closed later)
+  //    + open lines without a register entry (statements of GEN 4.1)
+  OD.transactions({}).forEach(t=>{if(!ISO.test(t.date))return;
+    docs.push({src:'out',code:S(t.customerCode),ref:S(t.ref),rk:mkey(t.ref,false),date:t.date.slice(0,10),month:t.month,docType:t.docType,value:r2(OD.valueOf(t)),full:t.originalAmount!=null,t,flags:[]})});
+  // 2. the daily sales: approved / legacy records that count (G4.ledger.counts), cancelled invoices and their cancellations removed
+  const sales=L.uncancelledInvoices(db.sales||[]).filter(L.counts);let unofficial=0;
+  sales.forEach(x=>{const d=S(x.date).slice(0,10);if(!ISO.test(d))return;if(!official(d)){unofficial++;return}
+    docs.push({src:'sale',code:S(x.customerCode),ref:S(x.invoice||''),rk:mkey(x.invoice,true),date:d,month:d.slice(0,7),docType:'invoice',value:r2(Number(x.amount)||0),full:true,x,flags:[]})});
+  // the same reference: one customer → one invoice; two customers → ambiguous for both
+  const byRef=new Map();docs.forEach(t=>{if(!t.rk)return;const a=byRef.get(t.rk)||[];a.push(t);byRef.set(t.rk,a)});
+  const merged=[];const used=new Set();
+  byRef.forEach(list=>{
+    const codes=[...new Set(list.map(t=>t.code))];
+    if(codes.length>1){list.forEach(t=>{flag(t,'AMBIGUOUS_REF');t.others=codes.filter(c=>c!==t.code)});return}
+    const outs=list.filter(t=>t.src==='out'),sls=list.filter(t=>t.src==='sale').sort((a,b)=>a.date.localeCompare(b.date)||S(a.x.id).localeCompare(S(b.x.id)));
+    if(outs.length>1)outs.forEach(t=>flag(t,'DUP_OUT'));
+    sls.slice(1).forEach(t=>{t.dupOf=sls[0];used.add(t)});   // a second daily record of the same invoice is never counted twice
+    if(sls.length>1){flag(sls[0],'DUP_SALE');sls[0].dups=sls.slice(1)}
+    if(outs.length===1&&sls.length){const o=outs[0],s=sls[0];used.add(o);used.add(s);
+      const m={src:'both',code:s.code,ref:o.ref||s.ref,rk:s.rk,date:o.date,month:o.month,docType:o.docType==='unknown'?'invoice':o.docType,value:s.value,full:true,out:o,sale:s,dups:sls.slice(1),flags:[...new Set([...o.flags,...s.flags])],matchedBy:'ref'};
+      if(o.month!==s.month){flag(m,'DATE_MISMATCH');m.months=[o.month,s.month]}
+      if(o.full&&Math.abs(o.value-s.value)>=0.01)flag(m,'AMOUNT_MISMATCH');else if(!o.full&&o.value-s.value>=0.01)flag(m,'BALANCE_ABOVE_SALE');
+      if(o.docType==='credit'||o.docType==='payment')flag(m,'AMBIGUOUS_REF');   // a payment / credit reference recorded as a sale
+      merged.push(m)}});
+  // a daily sale without reference = the statement invoice of the same customer, date and amount (one each, closest first)
+  const freeOut=docs.filter(t=>t.src==='out'&&!used.has(t)&&!t.flags.length&&t.docType==='invoice');
+  docs.filter(t=>t.src==='sale'&&!t.rk&&!used.has(t)).forEach(s=>{
+    const o=freeOut.find(x=>!used.has(x)&&x.code===s.code&&x.date===s.date&&Math.abs(x.value-s.value)<0.01);
+    if(!o)return;used.add(o);used.add(s);merged.push({src:'both',code:s.code,ref:o.ref,rk:o.rk,date:o.date,month:o.month,docType:'invoice',value:s.value,full:true,out:o,sale:s,dups:[],flags:[],matchedBy:'date+amount'})});
+  docs.forEach(t=>{if(!used.has(t))merged.push(t)});
+  return {docs:merged,unofficial}};
+
+// one document's role in its month
+const roleOf=t=>{const f=t.flags.filter(k=>BLOCK.has(k));
+  if(t.src==='out'&&!t.rk)return {use:false,why:[t.docType==='unknown'?'NO_REF_BALANCE':'UNCLASSIFIED']};
+  if(f.length)return {use:false,why:f};
+  if(t.docType==='credit'||t.docType==='payment')return {use:false,ignore:true,why:[]};   // not a sale, not a problem
+  if(t.docType!=='invoice')return {use:false,why:['UNCLASSIFIED']};
+  if(!(t.value>0))return {use:false,why:['NON_POSITIVE']};
+  return {use:true,why:[]}};
+
+// ---------------------------------------------------------------- the month: one row per customer of the base + unknown codes
+MC.month=(month,f)=>{f=f||{};month=/^\d{4}-\d{2}$/.test(S(month))?S(month):G4.month();
+  const B=MC.build();const per=new Map();const P=code=>{let x=per.get(code);if(!x){x={code,use:[],review:[],ignored:[],pending:[],why:new Set(),docs:[]};per.set(code,x)}return x};
+  B.docs.forEach(t=>{const inM=t.months?t.months.includes(month):t.month===month;if(!inM)return;const p=P(t.code);p.docs.push(t);const r=roleOf(t);
+    if(r.use)p.use.push(t);else if(r.ignore)p.ignored.push(t);else{p.review.push(t);r.why.forEach(k=>p.why.add(k))}});
+  G4.arr('salesPending').forEach(x=>{if(!x||x.status!=='pending'||S(x.date).slice(0,7)!==month)return;const p=P(S(x.customerCode));p.pending.push(x);p.why.add('PENDING_SALE')});
+  const rows=[];const stats={unofficial:B.unofficial};
+  const rowOf=(code,c)=>{const p=per.get(code)||{code,use:[],review:[],ignored:[],pending:[],why:new Set(),docs:[]};
+    const why=new Set(p.why);let cls;const b=MC.base(c);
+    // a code that is not in the customer master is never a purchase of anybody: its documents go to review
+    if(!c){cls='REVIEW';why.add('UNKNOWN_CUSTOMER');p.review=p.review.concat(p.use);p.use=[]}
+    else if(p.use.length)cls='PURCHASED';
+    else if(why.size)cls='REVIEW';
+    else if(b.base==='out')cls='OUT';
+    else if(b.base==='review'){cls='REVIEW';why.add(b.reason)}
+    else{const ri=MC.repIssue(c);if(ri){cls='REVIEW';why.add(ri)}else cls='TARGET'}
+    // the amount of the month: daily sale = full invoice; statement only = first balance seen (a lower bound) unless the file had
+    // the original amount; an unmatched daily sale without reference next to an unmatched statement invoice = possible overlap
+    let amount=0,quality='confirmed';const warn=new Set();
+    p.use.forEach(t=>{amount=r2(amount+t.value);if(t.src==='out'&&!t.full&&quality==='confirmed')quality='minimum';
+      t.flags.forEach(k=>{if(k==='AMOUNT_MISMATCH'||k==='BALANCE_ABOVE_SALE'){quality='uncertain';warn.add(k)}if(k==='DUP_SALE')warn.add(k)})});
+    const freeSale=p.use.filter(t=>t.src==='sale'&&!t.rk),freeOut=p.use.filter(t=>t.src==='out'&&t.rk);
+    let low=amount;if(freeSale.length&&freeOut.length){quality='uncertain';warn.add('OVERLAP');low=r2(amount-Math.min(freeSale.reduce((s,t)=>s+t.value,0),freeOut.reduce((s,t)=>s+t.value,0)))}
+    if(cls==='PURCHASED')p.why.forEach(k=>warn.add(k));
+    const src=new Set(p.use.map(t=>t.src));
+    const srcTxt=src.has('both')||(src.has('out')&&src.has('sale'))?'both':src.has('sale')?'sale':src.has('out')?'out':'';
+    const n={both:0,byRef:0,byDateAmount:0,salesOnly:0,outOnly:0,dupSales:0};
+    p.use.forEach(t=>{if(t.src==='both'){n.both++;if(t.matchedBy==='ref')n.byRef++;else n.byDateAmount++}else if(t.src==='sale')n.salesOnly++;else n.outOnly++;
+      n.dupSales+=(t.dups||[]).length+(t.sale&&t.sale.dups?t.sale.dups.length:0)});
+    return {code,c,cls,why:[...why],warn:[...warn],invoices:p.use.length,amount:cls==='PURCHASED'?amount:0,low:cls==='PURCHASED'?low:0,quality:cls==='PURCHASED'?quality:'',src:srcTxt,n,
+      docs:p.docs,use:p.use,review:p.review,pending:p.pending,last:p.use.map(t=>t.date).sort().pop()||''}};
+  const seen=new Set();
+  (db.customers||[]).forEach(c=>{if(!c||!c.code)return;const code=S(c.code);if(seen.has(code))return;seen.add(code);rows.push(rowOf(code,c))});
+  // codes that are not in the customer master: their documents are shown for review, never counted for anybody
+  per.forEach((p,code)=>{if(seen.has(code)||G4.customer(code))return;seen.add(code);rows.push(rowOf(code,null))});
+  return {month,rows,stats,build:B}};
+
+// filters of the report (the rules of the Reports center: the user's scope, rep, region, customer search, class)
+MC.filter=(res,f)=>{f=f||{};const q=S(f.customer).trim();
+  return res.rows.filter(r=>{const c=r.c;
+    if(c){if(G4.visible&&G4.custScope&&!G4.visible(G4.custScope(c)))return false;if(f.rep&&S(c.repCode)!==S(f.rep))return false;if(f.region&&(c.regionId||'UNASSIGNED')!==f.region)return false}
+    else{const d=r.review[0]||{},x=d.x||(d.sale&&d.sale.x)||d.t||r.pending[0]||{};
+      if(G4.visible&&!G4.visible(Object.assign({},x,{repCode:S(x.repAtIssue||x.repCode||'')})))return false;
+      if(f.rep&&S(x.repAtIssue||x.repCode||'')!==S(f.rep))return false;if(f.region)return false}
+    if(q&&!(typeof searchHas==='function'?searchHas(r.code+' '+(c?c.name:''),q):(r.code+' '+(c?c.name:'')).includes(q)))return false;
+    if(f.mcClass?r.cls!==f.mcClass:r.cls==='OUT')return false;
+    return true}).sort((a,b)=>MC.ORDER[a.cls]-MC.ORDER[b.cls]||b.amount-a.amount||a.code.localeCompare(b.code))};
+
+// ---------------------------------------------------------------- the report (Reports center)
+const T=x=>G4.t(x);
+const QUALITY={confirmed:'مؤكد',minimum:'حد أدنى (من الكشف فقط)',uncertain:'غير مؤكد'};
+const SRC={both:'المبيعات اليومية + الكشف',sale:'المبيعات اليومية',out:'كشف المديونية'};
+const docTxt=t=>{const s=t.src==='both'?T('الاثنان'):t.src==='sale'?T('يومية'):T('كشف');return (t.ref||T('بدون رقم'))+' ('+s+')'};
+const drillItems=r=>{const out=[];
+  r.docs.forEach(t=>{const parts=t.src==='both'?[t.sale,t.out,...(t.dups||[])]:[t];parts.forEach(p=>{if(!p)return;
+    if(p.src==='sale')out.push({type:'invoice',rec:p.x});
+    else out.push({type:'statement',rec:{id:p.t.key,date:p.date,customerCode:p.code,amount:p.value,invoice:p.ref||'—',
+      notes:OD.docLabel(p.docType)+(p.full?'':' · '+T('أول رصيد ظهر في كشف'))+(t.src==='both'?' · '+T('نفس الفاتورة في المبيعات اليومية – حُسبت مرة واحدة'):''),source:'Outstanding'}})})});
+  r.pending.forEach(x=>out.push({type:'invoice',rec:x}));return out};
+const why=r=>{const k=r.cls==='PURCHASED'?r.warn:r.why;return k.map(x=>T(MC.REASON[x]||x)).join(' · ')};
+MC.reportDef={id:'monthlyClass',label:'تصنيف العملاء الشهري: اشترى / مستهدف / مراجعة (المديونية + المبيعات اليومية)',perm:'reports',filters:['rep','customer','month','region'],noTotalCols:['amount'],   // amounts of different accuracy (confirmed / minimum / uncertain): split in the summary, never one total
+  extra:[{key:'mcClass',label:'التصنيف',options:[['','اشترى + مستهدف + مراجعة'],['PURCHASED',MC.LABEL.PURCHASED],['TARGET',MC.LABEL.TARGET],['REVIEW',MC.LABEL.REVIEW],['OUT',MC.LABEL.OUT]]}],
+  cols:[['cls','التصنيف'],['customer','العميل'],['code','كود العميل','text'],['rep','المندوب'],['status','حالة العميل'],['invoices','فواتير الشهر','num'],['amount','مبيعات الشهر','num'],['quality','دقة المبلغ'],['source','المصدر'],['refs','المستندات','text'],['reason','السبب / ملاحظات']],
+  rows(f){const res=MC.month(f.month,f);MC.last=res;return MC.filter(res,f).map(r=>{const c=r.c;
+    return {cls:T(MC.LABEL[r.cls]),customer:c?c.name:T('غير موجود في القاعدة'),code:r.code,rep:c?(typeof repLabel==='function'?repLabel(c.repCode):S(c.repCode)):'',status:c?S(c.status||'نشط'):'',
+      invoices:r.invoices,amount:r.amount,quality:r.quality?T(QUALITY[r.quality])+(r.quality==='uncertain'&&r.low!==r.amount?' ('+G4.fmt(r.low)+' – '+G4.fmt(r.amount)+')':''):'',
+      source:r.src?T(SRC[r.src]):'',refs:r.use.concat(r.review).slice(0,6).map(docTxt).join('، ')+(r.use.length+r.review.length>6?' …':''),reason:why(r),
+      _cls:r.cls,_drill:()=>G4.drill((c?c.name:r.code)+' · '+T(MC.LABEL[r.cls])+' · '+(MC.last&&MC.last.month||''),drillItems(r),{showTotal:false,note:(why(r)||T(MC.LABEL[r.cls]))+' · '+T('مبيعات الشهر')+': '+G4.fmt(r.amount)+(r.quality?' ('+T(QUALITY[r.quality])+(r.quality==='uncertain'&&r.low!==r.amount?' '+G4.fmt(r.low)+' – '+G4.fmt(r.amount):'')+')':'')}),
+      _src:{type:'customer',rec:{id:r.code,customerCode:r.code}}}})},
+  summary(rows,f){const res=MC.last;if(!res)return [];
+    // every customer of the filters (all classes), whatever class is shown in the table
+    const scope=MC.filter(res,Object.assign({},f,{mcClass:''})).concat(MC.filter(res,Object.assign({},f,{mcClass:'OUT'})));
+    const n=k=>scope.filter(r=>r.cls===k).length,sum=q=>r2(scope.filter(r=>r.cls==='PURCHASED'&&r.quality===q).reduce((s,r)=>s+r.amount,0));
+    const unc=scope.filter(r=>r.quality==='uncertain');const N=k=>scope.reduce((s,r)=>s+(r.n[k]||0),0);
+    res.stats.both=N('both');res.stats.byRef=N('byRef');res.stats.byDateAmount=N('byDateAmount');res.stats.salesOnly=N('salesOnly');res.stats.outOnly=N('outOnly');res.stats.dupSales=N('dupSales');
+    res.stats.unknownCodes=scope.filter(r=>!r.c).length;
+    const out=[[T('الشهر'),res.month],[T(MC.LABEL.PURCHASED),n('PURCHASED')],[T(MC.LABEL.TARGET),n('TARGET')],[T(MC.LABEL.REVIEW),n('REVIEW')],[T(MC.LABEL.OUT),n('OUT')],
+      [T('مبيعات الشهر – مؤكدة'),sum('confirmed')],[T('مبيعات الشهر – حد أدنى (فواتير من الكشف فقط)'),sum('minimum')],
+      [T('مبيعات الشهر – غير مؤكدة (احتمال تكرار)'),unc.length?G4.fmt(r2(unc.reduce((s,r)=>s+r.low,0)))+' – '+G4.fmt(r2(unc.reduce((s,r)=>s+r.amount,0))):0],
+      [T('فواتير في المصدرين – حُسبت مرة واحدة'),res.stats.both+' ('+T('برقم الفاتورة')+' '+res.stats.byRef+' · '+T('بالتاريخ والمبلغ')+' '+res.stats.byDateAmount+')'],
+      [T('فواتير من المبيعات اليومية فقط (منها المدفوعة بالكامل)'),res.stats.salesOnly],[T('فواتير من كشف المديونية فقط'),res.stats.outOnly],
+      [T('سجلات مبيعات مكررة لم تُحسب'),res.stats.dupSales],[T('أكواد غير موجودة في قاعدة العملاء'),res.stats.unknownCodes],
+      [T('ملاحظة'),T('تقرير مستقل: لا يغيّر أرقام المبيعات الرسمية ولا الأهداف ولا دورة الاستهداف (30 يومًا). الشهر = شهر تاريخ الفاتورة.')]];
+    if(res.stats.unofficial)out.push([T('سجلات مبيعات قبل بداية السجلات الرسمية (لم تُحسب)'),res.stats.unofficial]);
+    if(G4.masterApproved&&!G4.masterApproved())out.push([T('تنبيه'),T('قاعدة العملاء الرئيسية غير معتمدة بعد')]);
+    return out}};
+if(G4.reports&&Array.isArray(G4.reports.defs)&&!G4.reports.defs.some(d=>d.id==='monthlyClass')){const D=G4.reports.defs;const i=D.findIndex(d=>d.id==='notVisited');D.splice(i>=0?i+1:D.length,0,MC.reportDef)}
+
+// ---------------------------------------------------------------- English (never replaces an existing text)
+const DICT=G4.DICT||{},add=o=>{const n={};Object.keys(o).forEach(k=>{if(!(k in DICT))n[k]=o[k]});if(G4.dict)G4.dict(n)};
+add({[MC.reportDef.label]:'Monthly customer classification: purchased / target / review (Outstanding + daily sales)','اشترى في الشهر':'Purchased in the month','مستهدف':'Target',
+  'يحتاج مراجعة':'Needs review','خارج القاعدة النشطة':'Outside the active base','اشترى + مستهدف + مراجعة':'Purchased + target + review','التصنيف':'Classification',
+  'فواتير الشهر':'Invoices of the month','مبيعات الشهر':'Sales of the month','دقة المبلغ':'Amount accuracy','المصدر':'Source','المستندات':'Documents','السبب / ملاحظات':'Reason / notes',
+  'حالة العميل':'Customer status','مؤكد':'Confirmed','حد أدنى (من الكشف فقط)':'Minimum (statement only)','غير مؤكد':'Uncertain','المبيعات اليومية + الكشف':'Daily sales + statement',
+  'المبيعات اليومية':'Daily sales','كشف المديونية':'Outstanding statement','الاثنان':'both','يومية':'daily','كشف':'statement','بدون رقم':'no number','غير موجود في القاعدة':'Not in the customer master',
+  'أول رصيد ظهر في كشف':'first balance seen in a statement','نفس الفاتورة في المبيعات اليومية – حُسبت مرة واحدة':'same invoice in the daily sales – counted once',
+  'مبيعات الشهر – مؤكدة':'Sales of the month – confirmed','مبيعات الشهر – حد أدنى (فواتير من الكشف فقط)':'Sales of the month – minimum (statement-only invoices)',
+  'مبيعات الشهر – غير مؤكدة (احتمال تكرار)':'Sales of the month – uncertain (possible overlap)','فواتير في المصدرين – حُسبت مرة واحدة':'Invoices in both sources – counted once',
+  'برقم الفاتورة':'by invoice number','بالتاريخ والمبلغ':'by date and amount','فواتير من المبيعات اليومية فقط (منها المدفوعة بالكامل)':'Invoices in the daily sales only (incl. fully paid)',
+  'فواتير من كشف المديونية فقط':'Invoices in the Outstanding statement only','سجلات مبيعات مكررة لم تُحسب':'Duplicate sales records not counted','أكواد غير موجودة في قاعدة العملاء':'Codes not in the customer master',
+  'تقرير مستقل: لا يغيّر أرقام المبيعات الرسمية ولا الأهداف ولا دورة الاستهداف (30 يومًا). الشهر = شهر تاريخ الفاتورة.':'A separate report: it changes neither the official sales figures nor the targets nor the 30-day targeting cycle. Month = the month of the invoice date.',
+  'سجلات مبيعات قبل بداية السجلات الرسمية (لم تُحسب)':'Sales records before the official start date (not counted)','قاعدة العملاء الرئيسية غير معتمدة بعد':'The master customer database is not approved yet',
+  ...Object.fromEntries(Object.values(MC.REASON).map(v=>[v,({
+    [MC.REASON.AMBIGUOUS_REF]:'The same invoice number is recorded for another customer',[MC.REASON.DATE_MISMATCH]:'The same invoice has dates in two different months (statement / daily sales)',
+    [MC.REASON.UNCLASSIFIED]:'A statement document of unknown type (not SV / INV) – not a sale',[MC.REASON.NO_REF_BALANCE]:'A statement balance without invoice number – not a sale',
+    [MC.REASON.NON_POSITIVE]:'An invoice of zero or negative value',[MC.REASON.DUP_OUT]:'The same invoice number twice in the statement register',[MC.REASON.PENDING_SALE]:'A sales invoice waiting for approval',
+    [MC.REASON.UNKNOWN_CUSTOMER]:'Customer code not in the customer master',[MC.REASON.NO_REP]:'Customer without a representative',[MC.REASON.UNKNOWN_REP]:'The customer\'s representative does not exist',
+    [MC.REASON.REP_INACTIVE]:'The customer\'s representative is inactive',[MC.REASON.UNKNOWN_STATUS]:'Unknown customer status',[MC.REASON.AMOUNT_MISMATCH]:'The statement amount differs from the daily sale',
+    [MC.REASON.BALANCE_ABOVE_SALE]:'The statement balance is above the daily sale amount',[MC.REASON.OVERLAP]:'A daily sale without number and an unmatched statement invoice of the same customer in the month – may be the same invoice',
+    [MC.REASON.DUP_SALE]:'Duplicate invoice in the daily sales (counted once)'})[v]]))});
 })();
 </script>
 <script type="text/x-marami-deferred">G4.start()</script>
