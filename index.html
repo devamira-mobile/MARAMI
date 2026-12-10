@@ -8362,11 +8362,16 @@ SC.compute=(rep,ym)=>{
   const W=SC.weights(ym);let overall=null;
   if(W){const used=SC.AXES.filter(([k])=>axes[k]!=null&&W.weights[k]>0);const wsum=used.reduce((s,[k])=>s+W.weights[k],0);overall=wsum?r2(used.reduce((s,[k])=>s+axes[k]*W.weights[k],0)/wsum):null}
   // source records of every indicator (drill-down)
+  // GEN 4.5 (sc1) – speed only, the same records: the statement line / invoice behind each item of «المستحق» and «المتأخر» is
+  // found through ONE index by id per call (built only when an item needs it) instead of a search over all debts / sales per item;
+  // the first record of an id wins, as .find did
+  const byId=list=>{const m=new Map();list.forEach(d=>{if(!d)return;const k=S(d.id);if(!m.has(k))m.set(k,d)});return m};let ixD=null,ixS=null;
+  const recOf=i=>typeof i.id!=='string'?undefined:i.kind==='statement'?(ixD||(ixD=byId(db.debts||[]))).get(i.id):(ixS||(ixS=byId(db.sales||[]))).get(i.id);
   const src={
     'sales.net':sP.map(rec=>({type:'invoice',rec})),'sales.invoices':sP.map(rec=>({type:'invoice',rec})),'sales.buyers':sP.map(rec=>({type:'invoice',rec})),
     'collection.collected':colP.map(rec=>({type:'collection',rec})),'collection.customersCollected':colP.map(rec=>({type:'collection',rec})),
-    'collection.due':base.items.map(x=>({type:x.i.kind==='statement'?'statement':'invoice',rec:Object.assign({},(x.i.kind==='statement'?(db.debts||[]):(db.sales||[])).find(d=>S(d.id)===x.i.id)||{id:x.i.id},{amount:x.open})})),
-    'collection.overdue':overdueItems.map(x=>({type:x.i.kind==='statement'?'statement':'invoice',rec:Object.assign({},(x.i.kind==='statement'?(db.debts||[]):(db.sales||[])).find(d=>S(d.id)===x.i.id)||{id:x.i.id},{amount:x.i.remaining})})),
+    'collection.due':base.items.map(x=>({type:x.i.kind==='statement'?'statement':'invoice',rec:Object.assign({},recOf(x.i)||{id:x.i.id},{amount:x.open})})),
+    'collection.overdue':overdueItems.map(x=>({type:x.i.kind==='statement'?'statement':'invoice',rec:Object.assign({},recOf(x.i)||{id:x.i.id},{amount:x.i.remaining})})),
     'collection.customersNotCollected':notCollected.map(c=>({type:'customer',rec:{id:c,customerCode:c}})),
     'coverage.visited':vsum.records.filter(v=>codeSet.has(S(v.customerCode))).map(rec=>({type:'visit',rec:Object.assign({},rec,{result:V.LABEL[V.classify(rec)]})})),
     'coverage.notVisited':codes.filter(c=>!visited.includes(c)).map(c=>({type:'customer',rec:{id:c,customerCode:c}})),
@@ -10368,6 +10373,825 @@ if(pg){const base=pg.render;pg.render=function(el){const r=base.apply(this,argum
 
 </script>
 <script type="text/x-marami-deferred">
+// ===== MARAMI GEN 4.5 (sa1) – Smart Analytics, phases M1 + M2 + M3: an independent sidebar section, six tabs, shared filters and ONE calculation layer =====
+// Owner approval 2026-12-08: decisions D1–D13 with the recommended options, plus two clarifications –
+//   D5  «bought» = UNIQUE customers across the daily sales and the Outstanding statements (the rules of mc1, never counted twice);
+//       the customers with daily sales are an informational breakdown INSIDE that total, never added to it.
+//   D6  a collection recorded in the month is not a settled balance: a partial collection is never shown as full settlement.
+// M1 = the section (its group in the GEN 4.4 menu), the six tabs with the shared filters and the definitions in use, and the
+// calculation layer G4.sa.compute that every later tab reads.
+// M2 (owner approval 2026-12-10) = the contents of «ملخص الشهر» (cards, the bought × collected × visited link table, the short
+// table of the representatives, today and yesterday) and «أداء المناديب» (one row per representative, no overall score), with
+// the customer lists and source records behind every number and the Excel / PDF exports.
+// M3 (owner approval 2026-12-10) = «تحليل المبيعات» (the official sales figures, the customers of the month by class, the reasons of
+// «needs review», the customer table) and «تحليل التحصيل» (collected / due / overdue, the D6 states, the customers with a due
+// balance and nothing collected with the ages of the balance, the customers collected from).
+// M4 (owner approval 2026-12-10) = «تحليل الزيارات» (the scorecard's visit figures, coverage, the four lists visited / not visited ×
+// bought) and «فرص البيع» (one list of the active customers who did not buy, with the existing flags as reasons, filtered by
+// reason, no priority ranking).
+// READ ONLY: it reads the existing calculations – G4.mc.month (bought), G4.analytics.compute (per customer),
+// G4.scorecard.compute / dueBase (per rep), G4.targetInfo (target + its source), G4.ledger.state (balance), G4.salesFigures and
+// G4.visits.summary / classify (today / yesterday, visit results), G4.ledger.aging (ages of a balance), G4.analytics.sourceOf (the
+// purchases behind «stopped» / «declining») – and writes nothing: no collection, no field, no rules change. Dashboard, Reports
+// center and every other screen are untouched.
+// This block runs BEFORE the GEN 4.4 shell, so the shell files the six pages under their own menu group (GROUPS id 'sa').
+(function(){
+'use strict';
+const L=G4.ledger,A=G4.analytics,SC=G4.scorecard;if(!L||!A||!SC||!G4.page)return;
+const {esc}=G4;const S=v=>String(v==null?'':v);const T=s=>G4.t(s);
+const r2=G4.round2||(x=>Math.round((Number(x)||0)*100)/100);
+const EPS=0.005;const MONTH=/^\d{4}-\d{2}$/;
+const SA=G4.sa={};
+
+// ---------------------------------------------------------------- the definitions in use (shown on the tabs, one text per rule)
+SA.DEFS={
+  bought:'اشترى في الشهر = فاتورة واحدة على الأقل بتاريخ داخل الشهر من المبيعات اليومية أو من كشف Outstanding، تُحسب مرة واحدة حتى لو ظهرت في المصدرين، والفواتير الملغاة لا تُحسب (نفس قواعد تقرير «تصنيف العملاء الشهري»).',
+  buyers:'عدد العملاء المشترين = عملاء مختلفون بدون تكرار بين المصدرين. «منهم بالمبيعات اليومية» رقم توضيحي داخل نفس العدد ولا يُضاف إليه.',
+  value:'قيمة المبيعات من المبيعات اليومية فقط، لأن كشف Outstanding يعرض الرصيد المتبقي وليس قيمة الفاتورة؛ العميل الذي اشترى من الكشف فقط قيمته «غير متاح».',
+  active:'العميل النشط حسب حالته في النظام: «نشط» أو بدون حالة، وغير مؤرشف.',
+  naming:'«نشط ولم يشترِ» في هذا القسم هو نفسه «مستهدف» في تقرير «تصنيف العملاء الشهري»؛ دورة الاستهداف 30 يومًا ليست جزءًا من هذا القسم.',
+  collected:'حصّلنا منه = تحصيل معتمد واحد على الأقل بتاريخ داخل الشهر وغير ملغى بقيد عكسي، أيًّا كان المندوب الذي حصّل؛ مبالغ التحصيل لكل مندوب حسب مندوب التحصيل.',
+  settled:'التحصيل الجزئي ليس سدادًا كاملًا: «سدّد رصيده بالكامل» فقط إذا لم يبقَ عليه رصيد في نهاية الشهر (أو اليوم للشهر الحالي)، وإذا كان كشف الحساب أحدث من نهاية الشهر فحالة الرصيد «غير متاح».',
+  due:'المستحق = المفتوح في أول الشهر + ما يستحق خلاله، وهو نفس أساس نسبة التحصيل في تقييم الأداء؛ لا توجد شروط سداد في البيانات، فالفاتورة تُعد مستحقة من تاريخها.',
+  visited:'اتزار = زيارة مسجلة في سجل الزيارات خلال الشهر، إيجابية أو سلبية أو معلّقة.',
+  notVisited:'لم تتم زيارته = من عملاء المندوب ولا توجد له زيارة مسجلة في الشهر؛ هذا ليس قياسًا على أيام خطة الرود.',
+  visitSource:'المصدر هو سجل الزيارات فقط؛ علامة «تمت» في خطة اليوم تُسجل زيارة بنتيجة معلّقة، وعدم وجود سجل لا يعني أن الزيارة لم تحدث.',
+  rep:'عملاء المندوب = المسجلون عليه في نهاية الشهر (في الشهر الحالي = المندوب الحالي)؛ المبيعات لمندوب الفاتورة، والتحصيل لمندوب التحصيل.',
+  target:'الهدف = الهدف الشهري المسجل للمندوب؛ إذا لم يوجد للشهر نفسه يظهر هدف آخر شهر مسجل مكتوبًا بجانبه «منقول من شهر»، و«غير محدد» إذا لم يوجد هدف إطلاقًا.',
+  repLevel:'أرقام المندوب (الهدف والمبيعات والتحصيل) على مستوى المندوب كله ولا تتأثر بفلتر المنطقة.',
+  oppBase:'فرصة البيع = عميل نشط لم يشترِ في الشهر، بنفس تعريف «اشترى في الشهر».',
+  oppReasons:'أسباب ظهور الفرصة من التصنيفات الموجودة فقط: نشط ولم يشترِ، اتزار ولم يشترِ، حصّلنا منه ولم يشترِ، توقف عن الشراء، مشترياته في تراجع.',
+  history:'«توقف عن الشراء» و«مشترياته في تراجع» يحتاجان 3 أشهر سابقة من السجلات الرسمية التي تبدأ في 16-11-2026، وتظهر عليهما علامة «بيانات أقل من 3 أشهر» حتى تكتمل.',
+  noRank:'لا يوجد ترتيب أولوية للفرص؛ الفلترة بالسبب والترتيب يختاره المستخدم.',
+  // M2
+  targetTotal:'الهدف لأكثر من مندوب = مجموع أهداف المناديب المعروضين (وليس هدف القطاع إن كان مسجلًا في صفحة الأهداف)، ونسبة التحقيق = صافي مبيعاتهم كلهم ÷ هذا المجموع؛ مبيعات المندوب الذي ليس له هدف داخلة في الصافي، وعدد المناديب بدون هدف ظاهر بجانب الرقم.',
+  matrix:'جدول الربط يضع كل عميل في خانة واحدة حسب ثلاثة أسئلة: اشترى في الشهر؟ حصّلنا منه؟ اتزار؟ بنفس التعريفات أعلاه، بدون أي قاعدة جديدة.',
+  pulse:'اليوم وأمس = عدد السجلات بتاريخ اليوم أو أمس لكل مندوب: فواتير معتمدة، تحصيلات معتمدة، زيارات، وسجلات بانتظار الاعتماد. الإدخال يدوي، وعدم وجود سجل لا يعني أن النشاط لم يحدث.',
+  coverage:'التغطية = عملاء المندوب الذين لهم زيارة مسجلة في الشهر ÷ عملاء المندوب. نسبة الزيارات الإيجابية = الإيجابية ÷ (الإيجابية + السلبية) لزيارات المندوب نفسه، والمعلّقة لا تدخل (نفس طريقة تقييم الأداء).',
+  noScore:'لا توجد درجة إجمالية في هذا التبويب؛ الدرجة موجودة في «تقييم أداء المناديب» وأوزانها لم تُعتمد بعد.',
+  // M3
+  salesFig:'صافي المبيعات = الفواتير − الإلغاءات − المرتجعات، للسجلات المعتمدة بتاريخ داخل الشهر ومن 16-11-2026، لمندوب الفاتورة (نفس حساب مركز التقارير وتقييم الأداء). قيد الإلغاء يُحسب في شهر تاريخه.',
+  review:'يحتاج مراجعة = عميل لم يستطع تقرير «تصنيف العملاء الشهري» الحكم على شرائه، ويظهر سبب كل حالة؛ لا يُحسب ضمن «اشترى» ولا ضمن «نشط ولم يشترِ».',
+  overdue:'المتأخر = نفس رقم تقييم الأداء: المتبقي حاليًا من الفواتير المفتوحة لعملاء المندوب التي تاريخ استحقاقها قبل نهاية الشهر (أو قبل اليوم في الشهر الحالي).',
+  // M4
+  visitFig:'أرقام الزيارات (العدد والإيجابية والسلبية والمعلّقة ونسبة الإيجابية) = زيارات المندوب المسجلة باسمه في الشهر، وهي نفس أرقام تقييم الأداء، على مستوى المندوب كله ولا تتأثر بفلتر المنطقة. الإيجابية = زيارة مكتملة مرتبط بها بيع أو تحصيل، والسلبية = زيارة مكتملة بدون بيع أو تحصيل، والمعلّقة = زيارة لم تُسجل نتيجتها.',
+  stoppedDef:'توقف عن الشراء = لم يشترِ في الشهر من المبيعات اليومية، وله فاتورة (مبيعات يومية أو فاتورة في كشف Outstanding) خلال فترة المقارنة قبل الشهر (من إعدادات التحليل، افتراضيًا 3 أشهر) – نفس تصنيف «تحليل العملاء وتصنيفهم».',
+  decliningDef:'مشترياته في تراجع = مبيعاته اليومية في الشهر أقل من متوسطه الشهري في فترة المقارنة بنسبة التراجع المضبوطة في إعدادات التحليل (افتراضيًا 30%)؛ للعميل الذي لم يشترِ في الشهر معناها أن له مبيعات يومية في فترة المقارنة.',
+  aging:'أعمار الديون = المتبقي من كل فاتورة مفتوحة في نهاية الشهر (أو اليوم) حسب عمرها من تاريخها، بنفس «أعمار الديون» في كشف حساب العميل؛ مجموعها = الفواتير المفتوحة، ويختلف عن الرصيد إذا كان للعميل دفعة مقدمة غير مخصصة أو مرتجع أو إشعار دائن. «غير متاح» إذا كان كشف الحساب أحدث من نهاية الشهر.'};
+SA.TABS=[
+  {id:'g4saOverview',ar:'ملخص الشهر',en:'Monthly Overview',defs:['bought','buyers','value','collected','settled','due','visited','rep','target','targetTotal','repLevel','matrix','pulse']},
+  {id:'g4saSales',ar:'تحليل المبيعات',en:'Sales Analysis',defs:['salesFig','bought','buyers','value','active','naming','review','repLevel']},
+  {id:'g4saCollection',ar:'تحليل التحصيل',en:'Collection Analysis',defs:['collected','settled','due','overdue','aging','repLevel']},
+  {id:'g4saVisits',ar:'تحليل الزيارات',en:'Visit Analysis',defs:['visited','notVisited','visitSource','visitFig','coverage','bought']},
+  {id:'g4saReps',ar:'أداء المناديب',en:'Representative Performance',defs:['rep','target','targetTotal','repLevel','buyers','collected','due','coverage','noScore']},
+  {id:'g4saOpp',ar:'فرص البيع',en:'Sales Opportunities',defs:['oppBase','oppReasons','stoppedDef','decliningDef','history','noRank']}];
+// D6: the collection state of a customer in the month (a partial collection is never «settled»)
+SA.COLLECTION={
+  settled:'حصّلنا منه وسدّد رصيده بالكامل',
+  partial:'تحصيل جزئي – ما زال عليه رصيد',
+  collectedBalanceUnknown:'حصّلنا منه – حالة الرصيد في نهاية الشهر غير متاحة',
+  collectedNoDue:'حصّلنا منه بدون رصيد مستحق في الشهر',
+  notCollected:'عليه رصيد مستحق ولم يُحصّل منه',
+  clearedWithoutCollection:'لا يوجد رصيد متبقٍ بدون تحصيل في الشهر',
+  noDue:'لا يوجد رصيد مستحق'};
+// D3: the target with its source
+SA.TARGET_LABEL={carried:'منقول من شهر',legacy:'الهدف الثابت القديم',inactive:'المندوب غير نشط',none:'غير محدد'};
+
+// English texts (new keys only – the existing translations of other screens are not changed)
+G4.dict&&G4.dict({'التحليل الذكي':'Smart Analytics','ملخص الشهر':'Monthly Overview','فرص البيع':'Sales Opportunities',
+  'التعريفات المستخدمة في هذا التبويب':'Definitions used on this tab','عملاء النطاق':'Customers in scope','بدون مندوب معتمد في النطاق':'Without a representative in scope',
+  'حتى تاريخ':'As of','الأرقام حتى اليوم':'figures up to today','شهر لم يبدأ بعد':'month not started yet',
+  'محتوى هذا التبويب (الجداول والقوائم والتفاصيل) يُبنى في مرحلة لاحقة بعد الموافقة عليها. المعروض الآن: الفلاتر المشتركة والتعريفات المعتمدة ونطاق البيانات.':'The content of this tab (tables, lists and details) is built in a later phase after it is approved. Shown now: the shared filters, the approved definitions and the data scope.',
+  'تعذر حساب نطاق البيانات':'The data scope could not be computed','منقول من شهر':'carried from','الهدف الثابت القديم':'old fixed target','المندوب غير نشط':'representative inactive',
+  'حصّلنا منه وسدّد رصيده بالكامل':'Collected – balance fully settled','تحصيل جزئي – ما زال عليه رصيد':'Partial collection – balance still open',
+  'حصّلنا منه – حالة الرصيد في نهاية الشهر غير متاحة':'Collected – balance at month end not available','حصّلنا منه بدون رصيد مستحق في الشهر':'Collected without a due balance in the month',
+  'عليه رصيد مستحق ولم يُحصّل منه':'Due balance, nothing collected','لا يوجد رصيد متبقٍ بدون تحصيل في الشهر':'No balance left, without a collection in the month','لا يوجد رصيد مستحق':'No due balance',
+  [SA.DEFS.bought]:'Bought in the month = at least one invoice dated in the month in the daily sales or in the Outstanding statement, counted once even when it is in both sources; cancelled invoices do not count (the rules of the «Monthly customer classification» report).',
+  [SA.DEFS.buyers]:'Customers who bought = distinct customers, never counted twice across the two sources. «With daily sales» is an informational figure inside the same total and is not added to it.',
+  [SA.DEFS.value]:'Sales value from the daily sales only, because the Outstanding statement shows the remaining balance, not the invoice value; a customer who bought on the statement only has the value «not available».',
+  [SA.DEFS.active]:'Active customer by the status in the system: «active» or no status, and not archived.',
+  [SA.DEFS.naming]:'«Active, did not buy» in this section is the same as «Target» in the «Monthly customer classification» report; the 30-day targeting cycle is not part of this section.',
+  [SA.DEFS.collected]:'Collected = at least one approved collection dated in the month and not reversed, whichever representative collected it; collection amounts per representative by the collecting representative.',
+  [SA.DEFS.settled]:'A partial collection is not a full settlement: «balance fully settled» only when no balance is left at the end of the month (or today for the current month); when the customer statement is newer than the end of the month, the balance state is «not available».',
+  [SA.DEFS.due]:'Due = open at the start of the month + falling due within it, the same basis as the collection rate of the scorecard; the data has no payment terms, so an invoice is due from its date.',
+  [SA.DEFS.visited]:'Visited = a visit recorded in the visits log during the month, positive, negative or pending.',
+  [SA.DEFS.notVisited]:'Not visited = a customer of the representative without any recorded visit in the month; this is not a measure against the route plan days.',
+  [SA.DEFS.visitSource]:'The source is the visits log only; the «done» mark of the daily plan records a visit with a pending result, and a missing record does not mean the visit did not happen.',
+  [SA.DEFS.rep]:'Customers of a representative = the customers assigned to the representative at the end of the month (current month = the current representative); sales to the invoice representative, collections to the collecting representative.',
+  [SA.DEFS.target]:'Target = the monthly target recorded for the representative; when the month itself has none, the last recorded month is shown with «carried from» next to it, and «not set» when there is no target at all.',
+  [SA.DEFS.repLevel]:'Representative figures (target, sales, collections) are for the whole representative and do not change with the region filter.',
+  [SA.DEFS.oppBase]:'Sales opportunity = an active customer who did not buy in the month, with the same definition of «bought in the month».',
+  [SA.DEFS.oppReasons]:'Reasons come from the existing classifications only: active and did not buy, visited and did not buy, collected and did not buy, stopped buying, purchases declining.',
+  [SA.DEFS.history]:'«Stopped buying» and «purchases declining» need 3 previous months of official records, which start on 16-11-2026; they carry a «less than 3 months of data» mark until then.',
+  [SA.DEFS.noRank]:'There is no priority ranking of opportunities; the user filters by reason and chooses the sort order.'});
+// M2 texts: only keys the dictionary does not have yet are added (an existing translation of another screen is never replaced)
+const addDict=o=>{if(!G4.dict)return;const D=G4.DICT||{};const n={};Object.keys(o).forEach(k=>{if(!Object.prototype.hasOwnProperty.call(D,k))n[k]=o[k]});G4.dict(n)};
+addDict({
+  [SA.DEFS.targetTotal]:'Target of several representatives = the sum of the targets of the representatives shown (not the sector target, if one is recorded on the Targets page), and achievement = their whole net sales ÷ that sum; the sales of a representative without a target are inside the net, and the number of representatives without a target is shown next to the figure.',
+  [SA.DEFS.matrix]:'The link table puts every customer in exactly one cell by three questions: bought in the month? collected? visited? – with the same definitions as above, no new rule.',
+  [SA.DEFS.pulse]:'Today and yesterday = the number of records dated today or yesterday per representative: approved invoices, approved collections, visits, and records awaiting approval. Entries are manual; a missing record does not mean the activity did not happen.',
+  [SA.DEFS.coverage]:'Coverage = customers of the representative with a recorded visit in the month ÷ customers of the representative. Positive visits rate = positive ÷ (positive + negative) of the representative\'s own visits; pending ones are not counted (the scorecard\'s method).',
+  [SA.DEFS.noScore]:'There is no overall score on this tab; the score is on «Rep scorecard» and its weights are not approved yet.',
+  'صافي المبيعات (رسمي)':'Net sales (official)','عدد الفواتير':'Invoices','الهدف':'Target','غير محدد':'Not set','غير متاح':'Not available','مناديب بدون هدف':'Representatives without a target',
+  'نسبة التحقيق':'Achievement','المتبقي من الهدف':'Remaining to target','المطلوب يوميًا':'Needed per day','توقع نهاية الشهر':'Month-end forecast',
+  'العملاء المشترون':'Customers who bought','من عملاء القاعدة النشطة':'of the active customer base','منهم بالمبيعات اليومية':'of them with daily sales','منهم خارج القاعدة النشطة':'of them outside the active base',
+  'المحصّل / المستحق':'Collected / due','نسبة التحصيل':'Collection rate','عليهم رصيد مستحق ولم يُحصّل منهم':'Due balance, nothing collected','عملاء اتزاروا':'Customers visited','التغطية':'Coverage',
+  'فرص البيع (نشط ولم يشترِ)':'Sales opportunities (active, did not buy)','يحتاج مراجعة':'Needs review','جدول الربط: اشترى × حصّلنا منه × اتزار':'Link table: bought × collected × visited',
+  'اشترى؟':'Bought?','حصّلنا منه؟':'Collected?','اتزار؟':'Visited?','عدد العملاء':'Customers','نعم':'Yes','لا':'No','المشترون':'Bought','اتزاروا':'Visited','منهم يومي':'daily',
+  'اليوم وأمس':'Today and yesterday','اليوم':'Today','أمس':'Yesterday','فواتير معتمدة':'Approved invoices','تحصيلات معتمدة':'Approved collections','زيارات':'Visits','بانتظار الاعتماد':'Awaiting approval',
+  'عدم وجود سجل لا يعني أن النشاط لم يحدث (الإدخال يدوي).':'A missing record does not mean the activity did not happen (entries are manual).',
+  'السجلات':'Records','رجوع للقائمة':'Back to the list','لا يوجد عملاء في هذه الخانة.':'No customers in this cell.','الشراء':'Purchase','قيمة المبيعات (يومية)':'Sales value (daily)','حالة التحصيل':'Collection state',
+  'المحصّل في الشهر':'Collected in the month','الرصيد':'Balance','اتزار':'Visited','آخر شراء':'Last purchase','اشترى':'Bought','المبيعات اليومية':'Daily sales','كشف Outstanding فقط':'Outstanding statement only',
+  'يومية + كشف':'Daily + statement','نشط ولم يشترِ':'Active, did not buy','خارج القاعدة النشطة':'Outside the active base','المندوب':'Representative','صافي المبيعات':'Net sales','المتبقي':'Remaining',
+  'العملاء':'Customers','المحصّل':'Collected','المستحق':'Due','نسبة الزيارات الإيجابية':'Positive visits rate','الإجمالي':'Total','المؤشر':'Indicator','القيمة':'Value','ملاحظة':'Note',
+  'تعذر عرض محتوى التبويب':'The tab content could not be shown','اضغط على اسم المندوب لاختياره في كل التبويبات.':'Click a representative to select them on every tab.',
+  'تصدير Excel':'Export Excel','كل المناديب':'All representatives','كل المناطق':'All regions','الشهر':'Month','المنطقة':'Region','حتى تاريخ':'As of','المناديب':'Representatives',
+  'زيارات المندوب':'Visits of the representative','عملاء المندوب':'Customers of the representative','الكود':'Code','القائمة':'List','مصدر الهدف':'Target source'});
+addDict({
+  [SA.DEFS.salesFig]:'Net sales = invoices − cancellations − returns, of the approved records dated in the month from 16-11-2026, for the invoice representative (the calculation of the Reports center and the scorecard). A cancellation entry counts in the month of its date.',
+  [SA.DEFS.review]:'Needs review = a customer whose purchase the «Monthly customer classification» report could not decide, with the reason of each case; not counted in «bought» nor in «active, did not buy».',
+  [SA.DEFS.overdue]:'Overdue = the scorecard\'s figure: what is still open today of the open invoices of the representative\'s customers whose due date is before the end of the month (or before today in the current month).',
+  [SA.DEFS.aging]:'Debt aging = what is left of each open invoice at the end of the month (or today) by its age from its date, as «Debt aging» on the customer statement; the buckets add up to the open invoices, which differ from the balance when the customer has an unallocated advance, a return or a credit note. «Not available» when the customer statement is newer than the end of the month.',
+  'الإلغاءات':'Cancellations','المرتجعات':'Returns','اشترى في الشهر':'Bought in the month','تصنيف العملاء في الشهر':'Customers of the month by class',
+  'أسباب «يحتاج مراجعة»':'Reasons of «needs review»','العميل قد يكون له أكثر من سبب.':'A customer can have more than one reason.','السبب':'Reason','بدون سبب مسجل':'No reason recorded',
+  'مبيعات المناديب':'Sales by representative','عملاء الشهر':'Customers of the month','العرض':'Show','الترتيب حسب':'Sort by','كل عملاء النطاق':'All customers in scope',
+  'قيمة المبيعات (الأعلى أولًا)':'Sales value (highest first)','عدد الفواتير (الأعلى أولًا)':'Invoices (most first)','آخر شراء في الشهر (الأحدث أولًا)':'Last purchase in the month (latest first)',
+  'اسم العميل':'Customer name','التصنيف':'Class','مصدر الشراء':'Purchase source','آخر شراء في الشهر':'Last purchase in the month','لا يوجد عملاء.':'No customers.',
+  'مستحق = من تاريخ الفاتورة، لعدم وجود شروط سداد في البيانات.':'Due = from the invoice date, as the data has no payment terms.','أول الشهر':'Start of the month','خلال الشهر':'Within the month',
+  'المتأخر':'Overdue','عدد الفواتير المتأخرة':'Overdue invoices','حالة التحصيل للعملاء':'Collection state of the customers','تحصيل المناديب':'Collections by representative',
+  'المستحق أول الشهر':'Due at the start of the month','يستحق خلال الشهر':'Falling due within the month','حصّلنا منهم':'Collected from',
+  'الرصيد (الأعلى أولًا)':'Balance (highest first)','أقدم دين مفتوح أولًا':'Oldest open debt first','آخر تحصيل':'Last collection','لا يوجد سجل':'No record',
+  'عدد التحصيلات':'Collections','آخر تحصيل في الشهر':'Last collection in the month','آخر تحصيل في الشهر (الأحدث أولًا)':'Last collection in the month (latest first)',
+  'المبلغ (الأعلى أولًا)':'Amount (highest first)','0–30 يوم':'0–30 days','31–60 يوم':'31–60 days','61–90 يوم':'61–90 days','أكثر من 90 يوم':'Over 90 days',
+  'الفواتير المفتوحة':'Open invoices','قيمة الفواتير':'Invoice amount','قيود الإلغاء مسجلة بالسالب.':'Cancellation entries are recorded as negative amounts.',
+  'المرتجعات معروضة بالسالب لأنها تُطرح من الصافي.':'Returns are shown as negative amounts because they are deducted from the net.'});
+addDict({
+  [SA.DEFS.visitFig]:'Visit figures (count, positive, negative, pending and the positive rate) = the visits recorded under the representative\'s name in the month, the same figures as the scorecard, for the representative as a whole and not affected by the region filter. Positive = a completed visit with a linked sale or collection, negative = a completed visit without a sale or collection, pending = a visit whose result was not recorded.',
+  [SA.DEFS.stoppedDef]:'Stopped buying = did not buy in the month from the daily sales, and has an invoice (daily sale or Outstanding statement invoice) in the comparison window before the month (analytics settings, 3 months by default) – the same class as «Customer analysis and classification».',
+  [SA.DEFS.decliningDef]:'Purchases declining = the daily sales of the month are below the monthly average of the comparison window by the decline rate set in the analytics settings (30% by default); for a customer who did not buy in the month it means daily sales in the comparison window.',
+  'عدد الزيارات':'Visits','زيارات إيجابية':'Positive visits','زيارات سلبية':'Negative visits','زيارات معلّقة':'Pending visits',
+  'لم تتم زيارته = بدون زيارة مسجلة في الشهر؛ هذا ليس قياسًا على أيام خطة الرود.':'Not visited = no visit recorded in the month; this is not a measure against the route plan days.',
+  'العملاء والزيارات':'Customers and visits','اتزار في الشهر':'Visited in the month','لم تتم زيارته':'Not visited','اتزار ولم يشترِ':'Visited, did not buy',
+  'لم تتم زيارته ولم يشترِ':'Not visited, did not buy','زيارات المناديب':'Visits by representative','لم تتم زيارتهم':'Not visited','زيارات الشهر':'Visits in the month',
+  'إيجابية':'Positive','سلبية':'Negative','معلّقة':'Pending','آخر زيارة':'Last visit','عدد الزيارات (الأكثر أولًا)':'Visits (most first)','آخر زيارة (الأحدث أولًا)':'Last visit (latest first)',
+  'العملاء حسب الزيارة والشراء':'Customers by visit and purchase',
+  // «فرص البيع»
+  'نشط ولم يشترِ هذا الشهر':'Active, did not buy this month','حصّلنا منه ولم يشترِ':'Collected from, did not buy','توقف عن الشراء':'Stopped buying','مشترياته في تراجع':'Purchases declining',
+  'كل الفرص (نشط ولم يشترِ)':'All opportunities (active, did not buy)','بيانات أقل من 3 أشهر':'less than 3 months of data','أسباب الظهور':'Reasons',
+  'فرص البيع لكل مندوب':'Opportunities by representative',
+  'السجلات الرسمية تبدأ في 16-11-2026، فـ«توقف عن الشراء» و«مشترياته في تراجع» مبنيان على أقل من 3 أشهر من البيانات.':'The official records start on 16-11-2026, so «stopped buying» and «purchases declining» rest on less than 3 months of data.',
+  'لا يوجد ترتيب أولوية: اختر السبب والترتيب.':'No priority ranking: choose the reason and the order.','آخر شراء (الأحدث أولًا)':'Last purchase (latest first)',
+  });
+
+// ---------------------------------------------------------------- shared filters (one set for the six tabs)
+const st=SA.state={f:null};
+const isRep=()=>!!(G4.session&&G4.session.role==='rep');
+const ownRep=()=>S(G4.session&&G4.session.profile&&G4.session.profile.repCode);
+const regions=()=>G4.regions?G4.regions(true):[];
+// representatives of the user's scope (the rule of the Reports center), optionally one of them
+SA.reps=f=>G4.reps(true).filter(r=>G4.visibleRep(r)&&(!f||!f.rep||S(r.code)===S(f.rep)));
+SA.defaultFilters=()=>({month:G4.month(),rep:isRep()?ownRep():'',region:''});
+const clean=f=>{if(!MONTH.test(S(f.month)))f.month=G4.month();
+  if(isRep())f.rep=ownRep();else if(f.rep&&!SA.reps({}).some(r=>S(r.code)===S(f.rep)))f.rep='';   // never a rep outside the user's scope
+  if(f.region&&!regions().some(r=>r.id===f.region))f.region='';return f};
+SA.filters=()=>{
+  if(!st.f){const sv=G4.filterMemory&&G4.filterMemory.get('g4sa');const o=sv&&sv.f&&typeof sv.f==='object'?sv.f:{};
+    st.f=Object.assign(SA.defaultFilters(),{month:S(o.month||''),rep:S(o.rep||''),region:S(o.region||'')});if(!st.f.month)st.f.month=G4.month()}
+  return clean(st.f)};
+SA.setFilters=o=>{const f=SA.filters();['month','rep','region'].forEach(k=>{if(o&&o[k]!==undefined)f[k]=S(o[k])});clean(f);
+  if(G4.filterMemory)G4.filterMemory.set('g4sa',{f:{month:f.month,rep:f.rep,region:f.region}});return f};
+G4.on&&G4.on('session',()=>{st.f=null});   // another user on this device: own memory, own scope
+
+// ---------------------------------------------------------------- the calculation layer (read only)
+// The ledger records of every customer up to the as-of date: the same selection as G4.ledger's own index, cut at that date.
+// The balance itself is computed by G4.ledger.state (balance model C2, FIFO allocations) – not here.
+const arr=k=>Array.isArray(db[k])?db[k]:[];
+function ledgerRecordsUpTo(asOf){const by=new Map();
+  const get=k=>{k=S(k);let x=by.get(k);if(!x){x={code:k,statement:[],invoices:[],reversals:[],collections:[],returns:[],events:[]};by.set(k,x)}return x};
+  const upTo=x=>S(x.date).slice(0,10)<=asOf;
+  arr('debts').forEach(d=>{if(d&&d.outstandingImport!==false&&d.customerCode!=null)get(d.customerCode).statement.push(d)});
+  arr('sales').forEach(s=>{if(!s||s.customerCode==null||!L.counts(s)||!upTo(s))return;(s.reversalOf?get(s.customerCode).reversals:get(s.customerCode).invoices).push(s)});
+  arr('collections').forEach(c=>{if(c&&c.customerCode!=null&&L.counts(c)&&upTo(c))get(c.customerCode).collections.push(c)});
+  arr('returns').forEach(x=>{if(x&&x.customerCode!=null&&L.counts(x)&&upTo(x))get(x.customerCode).returns.push(x)});
+  arr('allocationEvents').forEach(e=>{if(e&&e.customerCode!=null&&upTo(e))get(e.customerCode).events.push(e)});
+  return by}
+// balance at the as-of date; unknown when the customer's statement is newer (the statement replaces the history before it)
+function balanceAt(code,recs,asOf){const cut=L.cutoff(code);if(cut&&S(cut).slice(0,10)>asOf)return {known:false,balance:null,cutoff:S(cut)};
+  const r=recs.get(S(code))||{code:S(code),statement:[],invoices:[],reversals:[],collections:[],returns:[],events:[]};
+  const stt=L.state(code,r);return {known:true,balance:stt.balance,cutoff:cut?S(cut):'',st:stt}}
+SA.collectionStatus=(collected,hadDue,bal)=>collected
+  ?(!hadDue?'collectedNoDue':!bal.known?'collectedBalanceUnknown':bal.balance<=EPS?'settled':'partial')
+  :(!hadDue?'noDue':bal.known&&bal.balance<=EPS?'clearedWithoutCollection':'notCollected');
+// D3: the target of a representative and where it comes from (G4.targetInfo: set / carried / legacy / inactive / none)
+SA.target=(rep,ym)=>{const ti=G4.targetInfo?G4.targetInfo(rep,ym):{amount:0,source:'none'};const src=S(ti&&ti.source||'none');
+  if(src==='set')return {amount:+ti.amount||0,source:'set',label:''};
+  if(src==='carried')return {amount:+ti.amount||0,source:'carried',from:S(ti.from),label:SA.TARGET_LABEL.carried+' '+S(ti.from)};
+  if(src==='legacy')return {amount:+ti.amount||0,source:'legacy',label:SA.TARGET_LABEL.legacy};
+  return {amount:null,source:src==='inactive'?'inactive':'none',label:SA.TARGET_LABEL[src==='inactive'?'inactive':'none']}};
+// the official records start on OFFICIAL_START_DATE: the 3 months before the month are complete only from then on
+SA.historyShort=ym=>{const os=typeof OFFICIAL_START_DATE!=='undefined'?OFFICIAL_START_DATE:'';return !!os&&A.addMonths(ym,-3)+'-01'<os};
+
+const inScope=c=>!G4.visible||!G4.custScope||G4.visible(G4.custScope(c));
+function customerRow(x,m,due,recs,asOf,rep,vcls){
+  const c=x.c;const use=m&&Array.isArray(m.use)?m.use:[];const cls=m?S(m.cls):'';
+  const bought=cls==='PURCHASED';const daily=use.filter(t=>t.src==='sale'||t.src==='both');
+  const value=bought?(daily.length?r2(daily.reduce((s,t)=>s+(Number(t.value)||0),0)):null):(cls==='REVIEW'?null:0);
+  const collected=x.cP.length>0;const hadDue=!!due&&(due.atStart>EPS||due.inPeriod>EPS);
+  const bal=balanceAt(x.code,recs,asOf);const ag=bal.known&&L.aging?L.aging(bal.st,asOf):null;   // M3: the ages of that same balance
+  const V=G4.visits;const vc=V&&V.classify?x.vP.map(v=>vcls?vcls(v):V.classify(v)):[];const nOf=k=>vc.filter(c=>c===k).length;const pend=nOf('pending');
+  return hide({code:x.code,name:c.name||x.code,rep:S(rep),region:c.regionId||'UNASSIGNED',
+    base:G4.mc&&G4.mc.base?G4.mc.base(c).base:(c.archived?'out':'active'),
+    purchase:{bought,cls,why:m?m.why||[]:[],warn:m?m.warn||[]:[],invoices:bought?(m.invoices||0):0,
+      daily:bought&&daily.length>0,statementOnly:bought&&!daily.length,value,valuePartial:bought&&daily.length>0&&use.some(t=>t.src==='out'),last:m?S(m.last):''},
+    collection:{collected,count:x.cP.length,amount:x.colTotal,hadDue,dueAtStart:due?due.atStart:0,dueInPeriod:due?due.inPeriod:0,
+      balance:bal.balance,balanceKnown:bal.known,cutoff:bal.cutoff,status:SA.collectionStatus(collected,hadDue,bal),
+      aging:ag?{open:r2(ag.d30+ag.d60+ag.d90+ag.d90p),d30:ag.d30,d60:ag.d60,d90:ag.d90,d90p:ag.d90p,oldestDue:S(ag.oldestDue)}:null,lastInMonth:x.cP.map(c=>S(c.date).slice(0,10)).sort().pop()||''},
+    visits:{visited:x.vP.length>0,count:x.vP.length,positive:!!x.cls.visitedPositive,negative:!!x.cls.visitedNegative,pending:pend,
+      results:{positive:nOf('positive'),negative:nOf('negative'),pending:pend}},   // M4: the result of each visit (G4.visits.classify)
+    flags:x.cls,behaviour:x.beh,last:{purchase:x.lastPurchase,collection:x.lastCollection,visit:x.lastVisit}},
+    // the source records of the row (M2 drill-down): the month's documents of mc1, its collections and visits – not enumerable
+    'src',{docs:m&&m.docs||[],pending:m&&m.pending||[],cols:x.cP,visits:x.vP,row:x});   // row: the A.compute row (M4 drill-down of «stopped» / «declining»)
+}
+function hide(o,k,v){Object.defineProperty(o,k,{value:v,enumerable:false,configurable:true});return o}
+const count=(rows,fn)=>rows.filter(fn).length;
+const pct=(a,b)=>b>0?r2(a/b*100):null;   // the scorecard's own rule (SC: pct)
+function repRow(r,sc,rows,ym){const s=sc.ind.sales,c=sc.ind.collection,cv=sc.ind.coverage,v=sc.ind.visits;
+  const target=SA.target(r,ym);const has=target.amount!=null&&target.amount>0;const buyers=rows.filter(x=>x.purchase.bought);
+  const visited=count(rows,x=>x.visits.visited);const FS=G4.salesFigures({month:ym,rep:S(r.code)});
+  return hide({code:S(r.code),name:S(r.name||r.code),active:r.active!==false,customers:rows.length,
+    target,net:s.net,invoices:s.invoices,achievement:has?s.achievement:null,remaining:has?s.remaining:null,
+    dailyNeeded:has&&ym===G4.month()?s.dailyNeeded:null,forecast:s.forecast,
+    buyers:{total:buyers.length,daily:count(buyers,x=>x.purchase.daily),statementOnly:count(buyers,x=>x.purchase.statementOnly)},
+    scorecardBuyers:s.buyers,   // the scorecard's own figure (daily sales by invoice representative) – for reference only
+    sales:{invoices:FS.invoices,cancellations:FS.cancellations,returns:FS.returns,net:FS.net,count:FS.count},   // M3: G4.salesFigures (= the net above)
+    collection:{collected:c.collected,due:c.due,pct:c.pct,overdue:c.overdue,dueAtStart:c.dueAtStart,dueInPeriod:c.dueInPeriod,overdueCount:c.overdueCount,
+      customersCollected:count(rows,x=>x.collection.collected),settled:count(rows,x=>x.collection.status==='settled'),
+      partial:count(rows,x=>x.collection.status==='partial'),notCollected:count(rows,x=>x.collection.status==='notCollected')},
+    visits:{total:v.total,positive:v.positive,negative:v.negative,pending:v.pending,coverage:cv.pct,positivePct:v.pct,
+      visitedCustomers:visited,notVisited:rows.length-visited,coverageCustomers:pct(visited,rows.length)}},
+    // the scorecard's source records of every rep figure (G4.drill) – not enumerable
+    'src',sc.src||{})}
+// data version: a new record anywhere makes the next calculation fresh (and G4 'change' clears the cache)
+const ver=()=>['customers','sales','collections','visits','debts','targets','assignments','allocationEvents','returns','salesPending','reps'].map(k=>arr(k).length).join('.');
+// M5: a record changed IN PLACE by another device (a customer's status, a visit's result…) keeps every count the same and
+// emits no 'change': the time of the last sync step (MaramiSync.status().lastSyncAt: each upload and each remote update)
+// is part of the key too, so the next calculation after a sync is fresh
+const syncStamp=()=>{try{return typeof MaramiSync!=='undefined'&&MaramiSync&&MaramiSync.status?S(MaramiSync.status().lastSyncAt||''):''}catch(e){return ''}};
+let cache=null;SA.invalidate=()=>{cache=null};G4.on&&G4.on('change',SA.invalidate);
+SA.compute=fIn=>{
+  const f=clean(Object.assign(SA.defaultFilters(),fIn||{}));
+  const key=JSON.stringify([f.month,f.rep,f.region,G4.session&&G4.session.role,G4.email?G4.email():'',G4.today(),ver(),syncStamp()]);
+  if(cache&&cache.key===key)return cache.res;
+  const t0=Date.now();const P=A.period(f.month);const today=G4.today();const asOf=P.to<today?P.to:today;
+  const mc=G4.mc&&G4.mc.month?G4.mc.month(f.month):null;const mcBy=new Map();(mc?mc.rows:[]).forEach(m=>mcBy.set(S(m.code),m));
+  const recs=ledgerRecordsUpTo(asOf);const reps=[],customers=[];const repCodes=new Set();
+  // M5 (speed, same results): the result of each visit as the scorecard of its rep already worked it out (G4.visits.classify,
+  // through its source lists); a visit it did not see (another rep, no id) is classified here the same way
+  const known=new Map();const V=G4.visits;const vid=v=>S(v&&v.id);
+  const learn=sc=>{const s=sc.src||{};[['visits.total','pending'],['visits.positive','positive'],['visits.negative','negative']].forEach(([k,c])=>
+    (s[k]||[]).forEach(i=>{const id=vid(i&&i.rec);if(id)known.set(id,c)}))};
+  const vcls=v=>{const id=vid(v);return id&&known.has(id)?known.get(id):V.classify(v)};
+  SA.reps(f).forEach(r=>{const code=S(r.code);
+    const all=A.customersOf(code,P.to);                                  // D4: assigned at the end of the month
+    if(r.active===false&&!all.length)return;                            // an inactive rep without customers is not listed
+    const custs=all.filter(c=>inScope(c)&&(!f.region||(c.regionId||'UNASSIGNED')===f.region));
+    if(f.region&&!custs.length&&S(r.regionId||'')!==f.region)return;   // region filter: a rep of another region without a customer here is not listed
+    repCodes.add(code);
+    const an=A.compute(code,f.month,{customers:custs});const sc=SC.compute(code,f.month);learn(sc);
+    const db0=SC.dueBase(custs.map(c=>S(c.code)),P.from,P.to);const dueBy=new Map();
+    db0.items.forEach(x=>{const e=dueBy.get(S(x.code))||{atStart:0,inPeriod:0};if(x.when==='start')e.atStart=r2(e.atStart+x.open);else e.inPeriod=r2(e.inPeriod+x.open);dueBy.set(S(x.code),e)});
+    const rows=an.rows.map(x=>customerRow(x,mcBy.get(S(x.code)),dueBy.get(S(x.code)),recs,asOf,code,V&&V.classify?vcls:null));
+    customers.push(...rows);reps.push(repRow(r,sc,rows,f.month))});
+  // customers of the scope that belong to no representative of the list (no rep / unknown rep): shown, never guessed
+  const unassigned=f.rep?0:arr('customers').filter(c=>c&&!c.archived&&inScope(c)&&(!f.region||(c.regionId||'UNASSIGNED')===f.region)&&!repCodes.has(S(G4.repAt(c.code,P.to)))).length;
+  const buyers=customers.filter(x=>x.purchase.bought);
+  const has=x=>x.target.amount!=null&&x.target.amount>0;
+  const totals={customers:customers.length,active:count(customers,x=>x.base==='active'),
+    buyers:{total:buyers.length,daily:count(buyers,x=>x.purchase.daily),statementOnly:count(buyers,x=>x.purchase.statementOnly)},
+    activeNotBought:count(customers,x=>x.purchase.cls==='TARGET'),review:count(customers,x=>x.purchase.cls==='REVIEW'),outside:count(customers,x=>x.purchase.cls==='OUT'),
+    dailyValue:r2(buyers.reduce((s,x)=>s+(x.purchase.value||0),0)),valueUnavailable:count(buyers,x=>x.purchase.value==null),
+    collection:Object.fromEntries(Object.keys(SA.COLLECTION).map(k=>[k,count(customers,x=>x.collection.status===k)])),
+    collectedCustomers:count(customers,x=>x.collection.collected),
+    visits:{visited:count(customers,x=>x.visits.visited),notVisited:count(customers,x=>!x.visits.visited)},
+    repLevel:{net:r2(reps.reduce((s,x)=>s+(Number(x.net)||0),0)),collected:r2(reps.reduce((s,x)=>s+(Number(x.collection.collected)||0),0)),
+      target:reps.some(has)?r2(reps.filter(has).reduce((s,x)=>s+x.target.amount,0)):null,repsWithoutTarget:count(reps,x=>!has(x))}};
+  const res={month:f.month,filters:Object.assign({},f),period:P,asOf,current:f.month===G4.month(),future:P.from>today,historyShort:SA.historyShort(f.month),
+    reps,customers,totals,unassigned,mcAvailable:!!mc,computedAt:G4.now?G4.now():'',ms:Date.now()-t0};
+  cache={key,res};return res};
+
+// ---------------------------------------------------------------- M2: the figures of «ملخص الشهر» and «أداء المناديب» (read only, from SA.compute)
+// The representatives shown, added up: money from the scorecard of each representative, customer counts from the customer rows.
+// Several representatives (D3 + the Targets page «مجموع المناديب»): target = the sum of their targets, achievement = their net ÷ it.
+SA.repTotals=R=>{const reps=R.reps;const sum=f=>r2(reps.reduce((s,x)=>s+(Number(f(x))||0),0)),n=f=>reps.reduce((s,x)=>s+(Number(f(x))||0),0);
+  const has=x=>x.target.amount!=null&&x.target.amount>0;const target=reps.some(has)?sum(x=>has(x)?x.target.amount:0):null;
+  const net=sum(x=>x.net),collected=sum(x=>x.collection.collected),due=sum(x=>x.collection.due);
+  const customers=n(x=>x.customers),visited=n(x=>x.visits.visitedCustomers),pos=n(x=>x.visits.positive),neg=n(x=>x.visits.negative);
+  return {reps:reps.length,repsWithoutTarget:count(reps,x=>!has(x)),target,net,invoices:n(x=>x.invoices),
+    achievement:target?pct(net,target):null,remaining:target?r2(Math.max(0,target-net)):null,
+    customers,buyers:{total:n(x=>x.buyers.total),daily:n(x=>x.buyers.daily),statementOnly:n(x=>x.buyers.statementOnly)},
+    collected,due,collectionPct:pct(collected,due),notCollected:n(x=>x.collection.notCollected),
+    visited,coverage:pct(visited,customers),visits:{total:n(x=>x.visits.total),positive:pos,negative:neg,pending:n(x=>x.visits.pending)},positivePct:pct(pos,pos+neg)}};
+// the cards of «ملخص الشهر»: the totals above + the customer counts of the scope (one representative: its own daily need / forecast)
+SA.summary=R=>{const t=SA.repTotals(R),o=R.totals;const one=R.reps.length===1?R.reps[0]:null;
+  return Object.assign(t,{one:one?one.code:'',targetOf:one?one.target:null,
+    dailyNeeded:one?one.dailyNeeded:null,forecast:one?one.forecast:null,activeBase:o.active,
+    buyersOutsideBase:count(R.customers,x=>x.purchase.bought&&x.base!=='active'),opportunities:o.activeNotBought,review:o.review})};
+// the link table: every customer in exactly one of the 8 cells (bought? × collected? × visited?) – existing facts, no new rule
+SA.MATRIX=[[1,1,1],[1,1,0],[1,0,1],[1,0,0],[0,1,1],[0,1,0],[0,0,1],[0,0,0]].map(([b,c,v])=>({bought:!!b,collected:!!c,visited:!!v}));
+SA.matrix=R=>SA.MATRIX.map(k=>{const rows=R.customers.filter(x=>x.purchase.bought===k.bought&&x.collection.collected===k.collected&&x.visits.visited===k.visited);
+  return Object.assign({},k,{count:rows.length,codes:rows.map(x=>x.code)})});
+// today and yesterday per representative of the list, by the date of the record: approved invoices (G4.salesFigures, the official
+// count), approved collections that are not reversed (by the collecting representative), visits (G4.visits.summary) and records
+// still awaiting approval. A missing record is never read as «nothing happened».
+SA.pulse=R=>{const today=G4.today();const days=[today,G4.addDays(today,-1)];const V=G4.visits;const vis=x=>!G4.visibleTx||G4.visibleTx(x);
+  const reversed=new Set(arr('collections').filter(x=>x&&x.reversalOf).map(x=>S(x.reversalOf)));
+  const cols=arr('collections').filter(c=>c&&L.counts(c)&&!c.reversalOf&&!reversed.has(S(c.id))&&vis(c));
+  const pend=[...arr('salesPending').map(x=>[x,x&&S(x.repAtIssue||x.repCode)]),...arr('collectionsPending').map(x=>[x,x&&S(x.repAtTx||x.repCode)])]
+    .filter(([x])=>x&&x.status==='pending'&&vis(x));
+  const day=(code,d)=>({date:d,invoices:G4.salesFigures({from:d,to:d,rep:code}).count,
+    collections:cols.filter(c=>S(c.date).slice(0,10)===d&&S(c.repAtTx||c.repCode)===code).length,
+    visits:V&&V.summary?V.summary(code,d,d).visits:0,
+    pending:pend.filter(([x,rp])=>rp===code&&S(x.date).slice(0,10)===d).length});
+  const reps=R.reps.map(r=>({code:r.code,name:r.name,days:days.map(d=>day(r.code,d))}));
+  return {days,reps,totals:days.map((d,i)=>Object.assign({date:d},Object.fromEntries(SA.PULSE.map(([k])=>[k,reps.reduce((s,r)=>s+r.days[i][k],0)]))))}};
+SA.PULSE=[['invoices','فواتير معتمدة'],['collections','تحصيلات معتمدة'],['visits','زيارات'],['pending','بانتظار الاعتماد']];
+// the source records of one customer in the month: the documents mc1 used for «bought» (daily invoice and / or statement line –
+// the same mapping as the mc1 report's drill-down), its invoices awaiting approval, its collections and its visits
+SA.customerItems=x=>{const s=x&&x.src||{};const V=G4.visits;const out=[];
+  (s.docs||[]).forEach(t=>{(t.src==='both'?[t.sale,t.out,...(t.dups||[])]:[t]).forEach(p=>{if(!p)return;
+    if(p.src==='sale')out.push({type:'invoice',rec:p.x});
+    else out.push({type:'statement',rec:{id:p.t&&p.t.key||S(p.ref),date:p.date,customerCode:p.code||x.code,amount:p.value,invoice:p.ref||'—',source:'Outstanding'}})})});
+  (s.pending||[]).forEach(rec=>out.push({type:'invoice',rec}));
+  (s.cols||[]).forEach(rec=>out.push({type:'collection',rec}));
+  (s.visits||[]).forEach(rec=>out.push({type:'visit',rec:Object.assign({},rec,{result:V&&V.LABEL&&V.classify?V.LABEL[V.classify(rec)]||'':''})}));
+  return out.filter(i=>i.rec).sort((a,b)=>S(a.rec.date).localeCompare(S(b.rec.date)))};
+
+// ---------------------------------------------------------------- M3: the figures of «تحليل المبيعات» and «تحليل التحصيل» (read only, from SA.compute)
+const sumOf=(list,f)=>r2(list.reduce((s,x)=>s+(Number(f(x))||0),0));
+// the official sales figures of the representatives shown (G4.salesFigures of each), added up
+SA.salesTotals=R=>{const P=R.reps;return {invoices:sumOf(P,x=>x.sales.invoices),cancellations:sumOf(P,x=>x.sales.cancellations),returns:sumOf(P,x=>x.sales.returns),
+  net:sumOf(P,x=>x.sales.net),count:P.reduce((s,x)=>s+(x.sales.count||0),0)}};
+// the records behind those figures, for the drill-down only (the figures themselves are G4.salesFigures'): its selection –
+// approved, dated in the month from the official start, the user's scope (a record without region / sector takes its customer's),
+// the invoice representative (G4.saleRep) / the return representative (G4.returnRep). Net = invoices + cancellation entries
+// (negative amounts) − returns, so the records of the net show each return with a negative amount.
+const official=d=>typeof isOfficialRecordDate!=='function'||isOfficialRecordDate(d);
+const txScope=x=>{if(!G4.visible)return true;let r=x;if(!x.regionId&&!x.sectorId){const c=G4.customer&&G4.customer(x.customerCode);
+  if(c&&G4.custScope){const sc=G4.custScope(c);r=Object.assign({},x,{regionId:sc.regionId,sectorId:sc.sectorId})}}return G4.visible(r)};
+SA.salesRecords=(R,code)=>{const want=new Set(R.reps.filter(r=>!code||r.code===S(code)).map(r=>r.code));
+  const inP=d=>{d=S(d).slice(0,10);return !!d&&d>=R.period.from&&d<=R.period.to&&official(d)};const o={invoices:[],cancellations:[],returns:[]};
+  arr('sales').forEach(x=>{if(!x||!L.counts(x)||!inP(x.date)||!txScope(x)||!want.has(S(G4.saleRep(x))))return;(x.reversalOf?o.cancellations:o.invoices).push({type:'invoice',rec:x})});
+  arr('returns').forEach(x=>{if(!x||x.reversalOf||!L.counts(x)||!inP(x.date)||!txScope(x)||!want.has(S(G4.returnRep(x))))return;o.returns.push({type:'return',rec:x})});
+  o.net=[...o.invoices,...o.cancellations,...o.returns.map(i=>({type:'return',rec:Object.assign({},i.rec,{amount:-(Number(i.rec.amount)||0)})}))];
+  return o};
+// «needs review» by its reasons (mc1's own reasons; a customer can carry several)
+SA.reviewReasons=R=>{const MC=G4.mc||{};const keys=Object.keys(MC.REASON||{});const by=new Map();
+  R.customers.filter(x=>x.purchase.cls==='REVIEW').forEach(x=>(x.purchase.why&&x.purchase.why.length?x.purchase.why:['']).forEach(k=>{k=S(k);const e=by.get(k)||[];if(!e.includes(x.code))e.push(x.code);by.set(k,e)}));
+  const pos=k=>{const i=keys.indexOf(k);return i<0?keys.length:i};
+  return [...by.entries()].sort((a,b)=>pos(a[0])-pos(b[0])).map(([key,codes])=>({key,label:key?S(MC.REASON&&MC.REASON[key]||key):'',count:codes.length,codes}))};
+// the collection figures of the representatives shown (the scorecard of each), added up
+SA.collectionTotals=R=>{const P=R.reps;const collected=sumOf(P,x=>x.collection.collected),due=sumOf(P,x=>x.collection.due);
+  return {collected,dueAtStart:sumOf(P,x=>x.collection.dueAtStart),dueInPeriod:sumOf(P,x=>x.collection.dueInPeriod),due,pct:pct(collected,due),
+    overdue:sumOf(P,x=>x.collection.overdue),overdueCount:P.reduce((s,x)=>s+(x.collection.overdueCount||0),0)}};
+
+// ---------------------------------------------------------------- M4: the figures of «تحليل الزيارات» (read only, from SA.compute)
+// visit figures = the scorecard of each representative added up (SA.repTotals); the customer lists = the section's definitions
+// (visited = any visit in the month, bought = mc1) – the same split as the link table of «ملخص الشهر»
+SA.VISIT_LISTS=[['visited','اتزار في الشهر',x=>x.visits.visited],['notVisited','لم تتم زيارته',x=>!x.visits.visited],
+  ['visitedNotBought','اتزار ولم يشترِ',x=>x.visits.visited&&!x.purchase.bought],['notVisitedNotBought','لم تتم زيارته ولم يشترِ',x=>!x.visits.visited&&!x.purchase.bought]];
+SA.visitTotals=R=>{const t=SA.repTotals(R);
+  return {total:t.visits.total,positive:t.visits.positive,negative:t.visits.negative,pending:t.visits.pending,positivePct:t.positivePct,
+    customers:t.customers,visited:t.visited,coverage:t.coverage,lists:Object.fromEntries(SA.VISIT_LISTS.map(([k,,f])=>[k,count(R.customers,f)]))}};
+// the visit records behind those figures: the scorecard's own source records (pending = the visits whose result is not recorded)
+SA.visitRecords=(R,code)=>{const V=G4.visits;const src=k=>R.reps.filter(r=>!code||r.code===S(code)).flatMap(r=>(r.src&&r.src[k])||[]);const total=src('visits.total');
+  return {total,positive:src('visits.positive'),negative:src('visits.negative'),pending:total.filter(i=>V&&V.classify&&V.classify(i.rec)==='pending')}};
+
+// ---------------------------------------------------------------- M4: «فرص البيع» (read only, from SA.compute)
+// one row per ACTIVE customer who did NOT buy in the month (mc1 TARGET = the «opportunities» card of «ملخص الشهر»); the reasons are
+// existing flags only – no new criterion, no score, no priority: G4.analytics.compute (collectedNotBought, stopped, declining) and
+// the section's «visited». «stopped» / «declining» carry the D9 mark while the official history is shorter than 3 months.
+SA.OPP=[['activeNotBought','نشط ولم يشترِ هذا الشهر',()=>true],['visitedNotBought','اتزار ولم يشترِ',x=>x.visits.visited],
+  ['collectedNotBought','حصّلنا منه ولم يشترِ',x=>!!(x.flags&&x.flags.collectedNotBought)],['stopped','توقف عن الشراء',x=>!!(x.flags&&x.flags.stopped)],
+  ['declining','مشترياته في تراجع',x=>!!(x.behaviour&&x.behaviour.declining)]];
+SA.OPP_HISTORY=['stopped','declining'];
+const isOpp=x=>x.purchase.cls==='TARGET';
+SA.oppReasons=x=>isOpp(x)?SA.OPP.filter(o=>o[2](x)).map(o=>o[0]):[];
+SA.opportunities=R=>{const rows=R.customers.filter(isOpp);const counts=list=>Object.fromEntries(SA.OPP.map(([k,,f])=>[k,count(list,f)]));
+  return {rows,total:rows.length,counts:counts(rows),historyShort:R.historyShort,
+    reps:R.reps.map(r=>{const mine=rows.filter(x=>x.rep===r.code);return {code:r.code,total:mine.length,counts:counts(mine)}})}};
+// the records of one opportunity: the customer's records of the month (as everywhere) + for «stopped» / «declining» the purchases of
+// the comparison window that put it there (G4.analytics.sourceOf – the drill-down of «Customer analysis and classification»)
+SA.oppItems=(x,R)=>{const items=SA.customerItems(x);const row=x.src&&x.src.row;
+  if(!row||!A.sourceOf||!((x.flags||{}).stopped||(x.behaviour||{}).declining))return items;
+  const seen=new Set(items.map(i=>i.type+':'+S(i.rec&&i.rec.id)));
+  const prior=A.sourceOf(row,'stopped').filter(i=>i.rec&&S(i.rec.date).slice(0,10)<R.period.from&&!seen.has(i.type+':'+S(i.rec.id)));
+  return [...prior,...items].sort((a,b)=>S(a.rec.date).localeCompare(S(b.rec.date)))};
+
+// ---------------------------------------------------------------- the six tabs (frame, shared filters, definitions, data scope; M2 + M3 + M4 contents)
+if(!document.getElementById('g4saCss')){const css=document.createElement('style');css.id='g4saCss';
+  css.textContent='.g4sa-scope{margin:8px 0 0}.g4sa-defs{margin:12px 0 0;border:1px solid var(--line);border-radius:12px;background:#fff;padding:10px 12px}'+
+    '.g4sa-defs summary{cursor:pointer;font-weight:700;color:var(--ink)}.g4sa-defs ul{margin:8px 0 0;padding-inline-start:20px;line-height:1.7;font-size:13px;color:var(--ink)}'+
+    '.g4sa-next{margin:12px 0 0;border:1px dashed var(--line);border-radius:12px;padding:12px;color:var(--mut);font-size:13px;background:#fafcff}'+
+    '.g4sa-cards{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin:12px 0 4px}.g4sa-card{text-align:start;font:inherit;color:inherit;width:100%;min-width:0}'+
+    'div.g4sa-card{cursor:default}.g4sa-card .val{font-size:20px;overflow-wrap:anywhere}.g4sa-card small{display:block;color:var(--mut);margin-top:4px;line-height:1.5}'+
+    '.g4sa-body h3{margin:18px 0 8px}.g4sa-body table.g4sa-mx{min-width:0}.g4sa-tot td{font-weight:700;background:#f6f1e3}.g4sa-body .g4-actions{margin-top:12px}'+
+    '.g4sa-body td small{color:var(--mut)}table[data-sa-reps] td,table[data-sa-reps-short] td,table[data-sa-pulse] td,.g4sa-n{white-space:nowrap}'+
+    'table[data-sa-reps] td:first-child,table[data-sa-reps-short] td:first-child{white-space:normal;min-width:130px}'+
+    'table[data-sa-sreps] td,table[data-sa-creps] td,table[data-sa-vreps] td,table[data-sa-oreps] td{white-space:nowrap}'+
+    'table[data-sa-sreps] td:first-child,table[data-sa-creps] td:first-child,table[data-sa-vreps] td:first-child,table[data-sa-oreps] td:first-child{white-space:normal;min-width:130px}'+
+    // the two-column tables (review reasons, collection states) fit a phone: the label wraps, the count stays in view
+    'table[data-sa-why-t],table[data-sa-cstates]{min-width:0}table[data-sa-why-t] td:first-child,table[data-sa-cstates] td:first-child{white-space:normal}table[data-sa-why-t] td:last-child,table[data-sa-cstates] td:last-child{white-space:nowrap;width:1%}'+
+    '.g4sa-tbar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:4px 0 8px}.g4sa-tbar label{display:flex;gap:6px;align-items:center;margin:0}'+
+    // M4: a row of five cards stays one row on a wide screen (the base grid fits four); phones keep the base layout
+    '@media(min-width:700px){.g4-grid.g4sa-cards.g4sa-5{grid-template-columns:repeat(5,minmax(0,1fr))}}table[data-sa-t="opp"] td:nth-child(3){min-width:190px}'+
+    '.g4sa-tbar select{width:auto;max-width:100%;min-width:0}.g4sa-note{margin:12px 0 0;padding:8px 12px;border-radius:10px;background:#fff8e6;border:1px solid #f0dca8;font-size:13px}';
+  document.head.appendChild(css)}
+const NA=()=>T('غير متاح');
+const money=v=>v==null?NA():G4.fmt(v);
+const pctTxt=v=>v==null?NA():G4.fmt(v)+'%';
+const yes=b=>b?T('نعم'):T('لا');
+const regionName=id=>{const r=regions().find(x=>x.id===id);return r?S(r.name):S(id)};
+const repName=code=>{const r=G4.rep&&G4.rep(code);return (r?S(r.name):S(code))+' ('+S(code)+')'};
+const canX=()=>!!(G4.canExport&&G4.canExport('reports'));
+const filterMeta=R=>[[T('الشهر'),R.month],[T('المندوب'),R.filters.rep?repName(R.filters.rep):T('كل المناديب')],
+  [T('المنطقة'),R.filters.region?regionName(R.filters.region):T('كل المناطق')],[T('حتى تاريخ'),R.asOf]];
+const targetLabel=t=>t.source==='carried'?T(SA.TARGET_LABEL.carried)+' '+S(t.from):t.label?T(t.label):'';
+const targetCell=r=>r.target.amount==null?`<span class="g4-st inactive">${esc(targetLabel(r.target))}</span>`:G4.fmt(r.target.amount)+(r.target.label?`<br><small>${esc(targetLabel(r.target))}</small>`:'');
+function purchaseTxt(x){const p=x.purchase;
+  if(p.bought)return T('اشترى')+' · '+T(p.statementOnly?'كشف Outstanding فقط':p.valuePartial?'يومية + كشف':'المبيعات اليومية');
+  if(p.cls==='REVIEW')return T('يحتاج مراجعة')+(p.why.length?' · '+p.why.map(k=>T(G4.mc&&G4.mc.REASON&&G4.mc.REASON[k]||k)).join('، '):'');
+  return T(p.cls==='OUT'?'خارج القاعدة النشطة':'نشط ولم يشترِ')}
+// one customer list (a card, a cell of the link table, a figure of a representative) – the rows expand to their source records
+const LIST_HEAD=['العميل','الكود','المندوب','المنطقة','الشراء','قيمة المبيعات (يومية)','حالة التحصيل','المحصّل في الشهر','الرصيد','اتزار','آخر شراء'];
+const listRow=x=>[x.name,x.code,repName(x.rep),regionName(x.region),purchaseTxt(x),x.purchase.bought?(x.purchase.value==null?NA():x.purchase.value):'',
+  T(SA.COLLECTION[x.collection.status]),x.collection.collected?x.collection.amount:'',x.collection.balanceKnown?x.collection.balance:NA(),yes(x.visits.visited),x.last.purchase||''];
+SA.openList=(title,rows,o)=>{o=o||{};
+  const list=rows.slice().sort((a,b)=>S(a.rep).localeCompare(S(b.rep))||S(a.name).localeCompare(S(b.name)));
+  const html=`<p class="g4-muted">${T('عدد العملاء')}: <b data-sa-list-n>${list.length}</b>${o.note?' · '+esc(o.note):''}</p>
+    <div class="tablewrap"><table data-sa-list><thead><tr>${LIST_HEAD.filter((h,i)=>i!==1&&i!==3).map(h=>`<th>${T(h)}</th>`).join('')}<th></th></tr></thead><tbody>${
+      list.map((x,i)=>`<tr data-sa-code="${esc(x.code)}"><td>${esc(x.name)}<br><small>${esc(x.code)}</small></td><td>${esc(repName(x.rep))}</td><td>${esc(purchaseTxt(x))}</td>`+
+        `<td class="g4sa-n">${x.purchase.bought?money(x.purchase.value):'—'}</td><td>${esc(T(SA.COLLECTION[x.collection.status]))}</td><td class="g4sa-n">${x.collection.collected?G4.fmt(x.collection.amount):'—'}</td>`+
+        `<td class="g4sa-n">${x.collection.balanceKnown?G4.fmt(x.collection.balance):NA()}</td><td class="g4sa-n">${x.visits.visited?T('نعم')+' ('+x.visits.count+')':T('لا')}</td><td class="g4sa-n">${esc(x.last.purchase||'—')}</td>`+
+        `<td><button type="button" class="g4-link" data-sa-rec="${i}">${T('السجلات')}</button></td></tr>`).join('')
+      ||`<tr><td colspan="10">${T('لا يوجد عملاء في هذه الخانة.')}</td></tr>`}</tbody></table></div>
+    ${canX()&&list.length?`<div class="g4-actions"><button type="button" class="btn alt" data-sa-x="list">${T('تصدير Excel')}</button></div>`:''}`;
+  G4.modal(title,html,body=>{
+    body.querySelectorAll('[data-sa-rec]').forEach(b=>b.onclick=()=>{const x=list[+b.dataset.saRec];
+      G4.drill(x.name+' ('+x.code+') · '+S(o.month||''),(o.items||SA.customerItems)(x),{showTotal:false,note:purchaseTxt(x)+' · '+T(SA.COLLECTION[x.collection.status])});
+      const mb=G4.$('g4MBody');if(mb){const d=document.createElement('div');d.className='g4-actions';d.innerHTML=`<button type="button" class="btn alt" data-sa-back>${T('رجوع للقائمة')}</button>`;
+        mb.insertBefore(d,mb.firstChild);d.firstChild.onclick=()=>SA.openList(title,rows,o)}});
+    const xb=body.querySelector('[data-sa-x="list"]');
+    if(xb)xb.onclick=()=>G4.xlsx(`Smart_Analytics_${S(o.month)}_customers.xlsx`,LIST_HEAD.map(h=>T(h)),list.map(listRow),{sheet:T('العملاء'),textCols:[1],summary:[[T('القائمة'),title],...(o.meta||[])]})});
+  return list.length};
+const card=(k,label,val,small,o)=>{o=o||{};const tag=o.act?'button':'div';
+  return `<${tag} ${o.act?'type="button" ':''}class="g4-kpi g4sa-card${o.cls?' '+o.cls:''}" data-sa-card="${k}"${o.act?` data-sa-act="${k}"`:''}><div class="mut">${T(label)}</div>`+
+    `<div class="val" data-sa-v="${k}">${val}</div>${small?`<small>${small}</small>`:''}</${tag}>`};
+const repLink=r=>isRep()?`${esc(r.name)} (${esc(r.code)})`:`<button type="button" class="g4-link" data-sa-rep="${esc(r.code)}">${esc(r.name)} (${esc(r.code)})</button>`;
+const inactive=r=>r.active?'':` <span class="g4-st inactive">${T('موقوف')}</span>`;
+const empty=n=>`<tr><td colspan="${n}">${T('لا توجد سجلات.')}</td></tr>`;
+const mxLabel=m=>`${T('اشترى؟')} ${yes(m.bought)} · ${T('حصّلنا منه؟')} ${yes(m.collected)} · ${T('اتزار؟')} ${yes(m.visited)}`;
+const listOf=(R,title,pred,o)=>SA.openList(title+' · '+R.month,R.customers.filter(pred),Object.assign({month:R.month,meta:filterMeta(R)},o||{}));
+const srcOf=(R,k,code)=>R.reps.filter(r=>!code||r.code===code).flatMap(r=>(r.src&&r.src[k])||[]);
+
+// ---- «ملخص الشهر»
+function summaryRows(R,s,mx){return [
+  [T('صافي المبيعات (رسمي)'),s.net],[T('عدد الفواتير'),s.invoices],[T('الهدف'),s.target==null?T('غير محدد'):s.target],
+  ...(s.repsWithoutTarget&&s.reps>1?[[T('مناديب بدون هدف'),s.repsWithoutTarget+' / '+s.reps]]:[]),
+  [T('نسبة التحقيق'),pctTxt(s.achievement)],[T('المتبقي من الهدف'),money(s.remaining)],
+  [T('العملاء المشترون'),s.buyers.total],[T('منهم بالمبيعات اليومية'),s.buyers.daily],[T('من عملاء القاعدة النشطة'),s.activeBase],
+  [T('المحصّل'),s.collected],[T('المستحق'),s.due],[T('نسبة التحصيل'),pctTxt(s.collectionPct)],[T('عليهم رصيد مستحق ولم يُحصّل منهم'),s.notCollected],
+  [T('عملاء اتزاروا'),s.visited+' / '+s.customers],[T('التغطية'),pctTxt(s.coverage)],[T('فرص البيع (نشط ولم يشترِ)'),s.opportunities],[T('يحتاج مراجعة'),s.review],
+  ...mx.map(m=>[mxLabel(m),m.count])]}
+function overviewHtml(R){const s=SA.summary(R),mx=SA.matrix(R),P=SA.pulse(R);
+  const tg=s.targetOf;   // one representative: where its target comes from (D3); several: how many have none
+  const tgtSmall=tg?(tg.source==='none'||tg.source==='set'?'':esc(targetLabel(tg))):(s.repsWithoutTarget?`${T('مناديب بدون هدف')}: ${s.repsWithoutTarget} / ${s.reps}`:'');
+  const cards=[
+    card('net','صافي المبيعات (رسمي)',G4.fmt(s.net),`${T('عدد الفواتير')}: ${s.invoices}`,{act:1}),
+    card('target','الهدف',s.target==null?T('غير محدد'):G4.fmt(s.target),tgtSmall,{cls:s.target==null?'warn':''}),
+    card('achievement','نسبة التحقيق',pctTxt(s.achievement),''),
+    card('remaining','المتبقي من الهدف',money(s.remaining),s.dailyNeeded!=null&&s.dailyNeeded>0?`${T('المطلوب يوميًا')}: ${G4.fmt(s.dailyNeeded)}`:''),
+    card('buyers','العملاء المشترون',`${s.buyers.total} / ${s.activeBase}`,`${T('من عملاء القاعدة النشطة')} · ${T('منهم بالمبيعات اليومية')}: ${s.buyers.daily}`+
+      (s.buyersOutsideBase?` · ${T('منهم خارج القاعدة النشطة')}: ${s.buyersOutsideBase}`:''),{act:1}),
+    card('collected','المحصّل / المستحق',`${G4.fmt(s.collected)} / ${G4.fmt(s.due)}`,`${T('نسبة التحصيل')}: ${pctTxt(s.collectionPct)}`,{act:1}),
+    card('notCollected','عليهم رصيد مستحق ولم يُحصّل منهم',String(s.notCollected),'',{act:1,cls:s.notCollected?'warn':''}),
+    card('visited','عملاء اتزاروا',`${s.visited} / ${s.customers}`,`${T('التغطية')}: ${pctTxt(s.coverage)}`,{act:1}),
+    card('opportunities','فرص البيع (نشط ولم يشترِ)',String(s.opportunities),'',{act:1}),
+    card('review','يحتاج مراجعة',String(s.review),'',{act:1,cls:s.review?'warn':''})].join('');
+  const matrix=`<h3>${T('جدول الربط: اشترى × حصّلنا منه × اتزار')}</h3><div class="tablewrap"><table class="g4sa-mx" data-sa-matrix><thead><tr><th>${T('اشترى؟')}</th><th>${T('حصّلنا منه؟')}</th><th>${T('اتزار؟')}</th><th>${T('عدد العملاء')}</th></tr></thead><tbody>${
+    mx.map((m,i)=>`<tr data-sa-mx-row="${i}"><td>${yes(m.bought)}</td><td>${yes(m.collected)}</td><td>${yes(m.visited)}</td><td>${m.count?`<button type="button" class="g4-link" data-sa-mx="${i}">${m.count}</button>`:'0'}</td></tr>`).join('')}
+    <tr class="g4sa-tot"><td colspan="3">${T('الإجمالي')}</td><td data-sa-mx-total>${mx.reduce((a,m)=>a+m.count,0)}</td></tr></tbody></table></div>`;
+  const short=`<h3>${T('المناديب')}</h3>${!isRep()&&R.reps.length>1?`<p class="g4-muted">${T('اضغط على اسم المندوب لاختياره في كل التبويبات.')}</p>`:''}<div class="tablewrap"><table data-sa-reps-short><thead><tr><th>${T('المندوب')}</th><th>${T('العملاء')}</th><th>${T('المشترون')}</th><th>${T('صافي المبيعات')}</th><th>${T('الهدف')}</th><th>${T('نسبة التحقيق')}</th><th>${T('المحصّل')}</th><th>${T('نسبة التحصيل')}</th><th>${T('اتزاروا')}</th></tr></thead><tbody>${
+    R.reps.map(r=>`<tr data-sa-rep-row="${esc(r.code)}"><td>${repLink(r)}${inactive(r)}</td><td>${r.customers}</td><td>${r.buyers.total} <small>(${T('منهم يومي')} ${r.buyers.daily})</small></td><td>${G4.fmt(r.net)}</td><td>${targetCell(r)}</td><td>${pctTxt(r.achievement)}</td><td>${G4.fmt(r.collection.collected)}</td><td>${pctTxt(r.collection.pct)}</td><td>${r.visits.visitedCustomers} / ${r.customers}</td></tr>`).join('')||empty(9)}</tbody></table></div>`;
+  const pulse=`<h3>${T('اليوم وأمس')}</h3><p class="g4-muted">${T('عدم وجود سجل لا يعني أن النشاط لم يحدث (الإدخال يدوي).')}</p><div class="tablewrap"><table data-sa-pulse><thead><tr><th rowspan="2">${T('المندوب')}</th>${
+    P.days.map((d,i)=>`<th colspan="${SA.PULSE.length}">${T(i?'أمس':'اليوم')} · ${esc(d)}</th>`).join('')}</tr><tr>${P.days.map(()=>SA.PULSE.map(k=>`<th>${T(k[1])}</th>`).join('')).join('')}</tr></thead><tbody>${
+    P.reps.map(r=>`<tr data-sa-pulse-rep="${esc(r.code)}"><td>${esc(r.name)} (${esc(r.code)})</td>${r.days.map(d=>SA.PULSE.map(([k])=>`<td>${d[k]}</td>`).join('')).join('')}</tr>`).join('')||empty(1+2*SA.PULSE.length)}
+    <tr class="g4sa-tot"><td>${T('الإجمالي')}</td>${P.totals.map(d=>SA.PULSE.map(([k])=>`<td data-sa-pulse-tot="${esc(d.date)}:${k}">${d[k]}</td>`).join('')).join('')}</tr></tbody></table></div>`;
+  const acts=canX()?`<div class="g4-actions"><button type="button" class="btn alt" data-sa-x="overview">${T('تصدير Excel')}</button><button type="button" class="btn alt" data-sa-p="overview">PDF</button></div>`:'';
+  return `<div class="g4-grid g4sa-cards" data-sa-cards>${cards}</div>${matrix}${short}${pulse}${acts}`}
+function wireOverview(el,R,tab){const s=SA.summary(R),mx=SA.matrix(R);
+  const act={net:()=>G4.drill(T('صافي المبيعات (رسمي)')+' · '+R.month,srcOf(R,'sales.net')),
+    collected:()=>G4.drill(T('المحصّل')+' · '+R.month,srcOf(R,'collection.collected')),
+    buyers:()=>listOf(R,T('العملاء المشترون'),x=>x.purchase.bought),
+    notCollected:()=>listOf(R,T('عليهم رصيد مستحق ولم يُحصّل منهم'),x=>x.collection.status==='notCollected'),
+    visited:()=>listOf(R,T('عملاء اتزاروا'),x=>x.visits.visited),
+    opportunities:()=>listOf(R,T('فرص البيع (نشط ولم يشترِ)'),x=>x.purchase.cls==='TARGET'),
+    review:()=>listOf(R,T('يحتاج مراجعة'),x=>x.purchase.cls==='REVIEW')};
+  el.querySelectorAll('[data-sa-act]').forEach(b=>b.onclick=()=>{const f=act[b.dataset.saAct];if(f)f()});
+  el.querySelectorAll('[data-sa-mx]').forEach(b=>b.onclick=()=>{const m=mx[+b.dataset.saMx];const set=new Set(m.codes);listOf(R,mxLabel(m),x=>set.has(x.code))});
+  wireRepLinks(el,tab);
+  const head=[T('المندوب'),T('العملاء'),T('المشترون'),T('منهم بالمبيعات اليومية'),T('صافي المبيعات'),T('الهدف'),T('نسبة التحقيق'),T('المحصّل'),T('نسبة التحصيل'),T('اتزاروا')];
+  const body=R.reps.map(r=>[repName(r.code),r.customers,r.buyers.total,r.buyers.daily,r.net,r.target.amount==null?targetLabel(r.target):r.target.amount,pctTxt(r.achievement),r.collection.collected,pctTxt(r.collection.pct),r.visits.visitedCustomers]);
+  const xb=el.querySelector('[data-sa-x="overview"]');
+  if(xb)xb.onclick=()=>G4.xlsx(`Smart_Analytics_overview_${R.month}.xlsx`,head,body,{sheet:T('المناديب'),summary:[...filterMeta(R),...summaryRows(R,s,mx)]});
+  const pb=el.querySelector('[data-sa-p="overview"]');
+  if(pb)pb.onclick=()=>G4.printTable(T('ملخص الشهر')+' · '+R.month,[T('المؤشر'),T('القيمة')],summaryRows(R,s,mx),filterMeta(R))}
+function wireRepLinks(el,tab){el.querySelectorAll('[data-sa-rep]').forEach(b=>b.onclick=()=>{SA.setFilters({rep:b.dataset.saRep});render(el,tab)})}
+
+// ---- «أداء المناديب»: one row per representative, no overall score
+const REP_HEAD=['المندوب','الهدف','صافي المبيعات','نسبة التحقيق','المتبقي','المطلوب يوميًا','توقع نهاية الشهر','العملاء','المشترون','المحصّل','المستحق','نسبة التحصيل',
+  'عليهم رصيد مستحق ولم يُحصّل منهم','اتزاروا','التغطية','نسبة الزيارات الإيجابية'];
+function repsHtml(R){const t=SA.repTotals(R);
+  const d=(kind,code,val)=>`<button type="button" class="g4-link" data-sa-d="${kind}" data-sa-code="${esc(code)}">${val}</button>`;
+  const dash=v=>v==null?'—':G4.fmt(v);
+  const rows=R.reps.map(r=>`<tr data-sa-rep-row="${esc(r.code)}"><td>${repLink(r)}${inactive(r)}</td><td data-sa-c="target">${targetCell(r)}</td><td data-sa-c="net">${d('net',r.code,G4.fmt(r.net))}</td>`+
+    `<td data-sa-c="achievement">${pctTxt(r.achievement)}</td><td data-sa-c="remaining">${money(r.remaining)}</td><td data-sa-c="dailyNeeded">${dash(r.dailyNeeded)}</td><td data-sa-c="forecast">${dash(r.forecast)}</td>`+
+    `<td data-sa-c="customers">${d('customers',r.code,r.customers)}</td><td data-sa-c="buyers">${d('buyers',r.code,r.buyers.total)} <small>(${T('منهم يومي')} ${r.buyers.daily})</small></td>`+
+    `<td data-sa-c="collected">${d('collected',r.code,G4.fmt(r.collection.collected))}</td><td data-sa-c="due">${d('due',r.code,G4.fmt(r.collection.due))}</td><td data-sa-c="collectionPct">${pctTxt(r.collection.pct)}</td>`+
+    `<td data-sa-c="notCollected">${d('notCollected',r.code,r.collection.notCollected)}</td><td data-sa-c="visited">${d('visited',r.code,r.visits.visitedCustomers+' / '+r.customers)}</td>`+
+    `<td data-sa-c="coverage">${pctTxt(r.visits.coverageCustomers)}</td><td data-sa-c="positivePct">${d('visits',r.code,pctTxt(r.visits.positivePct))}</td></tr>`).join('');
+  const tot=R.reps.length>1?`<tr class="g4sa-tot" data-sa-rep-total><td>${T('الإجمالي')}</td><td data-sa-c="target">${t.target==null?T('غير محدد'):G4.fmt(t.target)}${t.repsWithoutTarget?`<br><small>${T('مناديب بدون هدف')}: ${t.repsWithoutTarget}</small>`:''}</td>`+
+    `<td data-sa-c="net">${G4.fmt(t.net)}</td><td data-sa-c="achievement">${pctTxt(t.achievement)}</td><td data-sa-c="remaining">${money(t.remaining)}</td><td>—</td><td>—</td><td data-sa-c="customers">${t.customers}</td>`+
+    `<td data-sa-c="buyers">${t.buyers.total} <small>(${T('منهم يومي')} ${t.buyers.daily})</small></td><td data-sa-c="collected">${G4.fmt(t.collected)}</td><td data-sa-c="due">${G4.fmt(t.due)}</td><td data-sa-c="collectionPct">${pctTxt(t.collectionPct)}</td>`+
+    `<td data-sa-c="notCollected">${t.notCollected}</td><td data-sa-c="visited">${t.visited} / ${t.customers}</td><td data-sa-c="coverage">${pctTxt(t.coverage)}</td><td data-sa-c="positivePct">${pctTxt(t.positivePct)}</td></tr>`:'';
+  const acts=canX()?`<div class="g4-actions"><button type="button" class="btn alt" data-sa-x="reps">${T('تصدير Excel')}</button><button type="button" class="btn alt" data-sa-p="reps">PDF</button></div>`:'';
+  return `${!isRep()&&R.reps.length>1?`<p class="g4-muted">${T('اضغط على اسم المندوب لاختياره في كل التبويبات.')}</p>`:''}<div class="tablewrap"><table data-sa-reps><thead><tr>${REP_HEAD.map(h=>`<th>${T(h)}</th>`).join('')}</tr></thead><tbody>${rows||empty(REP_HEAD.length)}${tot}</tbody></table></div>${acts}`}
+function repExport(R){const t=SA.repTotals(R);
+  const head=[T('المندوب'),T('الهدف'),T('مصدر الهدف'),...REP_HEAD.slice(2,9).map(h=>T(h)),T('منهم بالمبيعات اليومية'),...REP_HEAD.slice(9).map(h=>T(h))];
+  const rows=R.reps.map(r=>[repName(r.code),r.target.amount==null?'':r.target.amount,targetLabel(r.target),r.net,pctTxt(r.achievement),r.remaining==null?NA():r.remaining,r.dailyNeeded==null?'':r.dailyNeeded,
+    r.forecast==null?'':r.forecast,r.customers,r.buyers.total,r.buyers.daily,r.collection.collected,r.collection.due,pctTxt(r.collection.pct),r.collection.notCollected,r.visits.visitedCustomers,pctTxt(r.visits.coverageCustomers),pctTxt(r.visits.positivePct)]);
+  if(R.reps.length>1)rows.push([T('الإجمالي'),t.target==null?'':t.target,t.repsWithoutTarget?T('مناديب بدون هدف')+': '+t.repsWithoutTarget:'',t.net,pctTxt(t.achievement),t.remaining==null?NA():t.remaining,'','',t.customers,
+    t.buyers.total,t.buyers.daily,t.collected,t.due,pctTxt(t.collectionPct),t.notCollected,t.visited,pctTxt(t.coverage),pctTxt(t.positivePct)]);
+  return {head,rows}}
+function wireReps(el,R,tab){wireRepLinks(el,tab);
+  const rep=c=>R.reps.find(r=>r.code===c)||{};
+  const D={net:c=>G4.drill(T('صافي المبيعات')+' · '+repName(c)+' · '+R.month,srcOf(R,'sales.net',c)),
+    collected:c=>G4.drill(T('المحصّل')+' · '+repName(c)+' · '+R.month,srcOf(R,'collection.collected',c)),
+    due:c=>G4.drill(T('المستحق')+' · '+repName(c)+' · '+R.month,srcOf(R,'collection.due',c)),
+    visits:c=>G4.drill(T('زيارات المندوب')+' · '+repName(c)+' · '+R.month,srcOf(R,'visits.total',c),{showTotal:false}),
+    customers:c=>listOf(R,T('عملاء المندوب')+' · '+repName(c),x=>x.rep===c),
+    buyers:c=>listOf(R,T('العملاء المشترون')+' · '+repName(c),x=>x.rep===c&&x.purchase.bought),
+    notCollected:c=>listOf(R,T('عليهم رصيد مستحق ولم يُحصّل منهم')+' · '+repName(c),x=>x.rep===c&&x.collection.status==='notCollected'),
+    visited:c=>listOf(R,T('عملاء اتزاروا')+' · '+repName(c),x=>x.rep===c&&x.visits.visited)};
+  el.querySelectorAll('[data-sa-d]').forEach(b=>b.onclick=()=>{const f=D[b.dataset.saD];if(f&&rep(b.dataset.saCode).code)f(b.dataset.saCode)});
+  const X=repExport(R);
+  const xb=el.querySelector('[data-sa-x="reps"]');
+  if(xb)xb.onclick=()=>G4.xlsx(`Smart_Analytics_reps_${R.month}.xlsx`,X.head,X.rows,{sheet:T('أداء المناديب'),summary:filterMeta(R)});
+  const pb=el.querySelector('[data-sa-p="reps"]');
+  if(pb)pb.onclick=()=>G4.printTable(T('أداء المناديب')+' · '+R.month,X.head,X.rows,filterMeta(R),{landscape:true,small:true,totalLast:R.reps.length>1})}
+
+// ---- the customer tables of M3: the user chooses the order (and on «تحليل المبيعات» the class shown); the system ranks nothing
+const TBL={},LISTS={};
+const by=(f,desc)=>(a,b)=>{const u=f(a),v=f(b);const nu=u==null||u==='',nv=v==null||v==='';
+  if(nu||nv)return nu&&nv?S(a.name).localeCompare(S(b.name)):nu?1:-1;
+  const c=typeof u==='number'&&typeof v==='number'?u-v:S(u).localeCompare(S(v));return (desc?-c:c)||S(a.name).localeCompare(S(b.name))};
+const byName=(a,b)=>S(a.name).localeCompare(S(b.name));const byRep=(a,b)=>S(a.rep).localeCompare(S(b.rep))||byName(a,b);
+const custCell=x=>`${esc(x.name)}<br><small>${esc(x.code)}</small>`;
+const repCol=['المندوب',x=>esc(repName(x.rep)),x=>repName(x.rep)];
+function tableHtml(key,def,rows){const s=TBL[key]||(TBL[key]={sort:def.sorts[0][0],show:def.shows?def.shows[0][0]:''});
+  const show=def.shows&&(def.shows.find(x=>x[0]===s.show)||def.shows[0]);const so=def.sorts.find(x=>x[0]===s.sort)||def.sorts[0];
+  const list=(show?rows.filter(show[2]):rows.slice()).sort(so[2]);LISTS[key]=list;
+  const opt=(o,v)=>o.map(x=>`<option value="${x[0]}" ${x[0]===v?'selected':''}>${T(x[1])}</option>`).join('');
+  return `<div class="g4sa-tbar">${show?`<label>${T('العرض')} <select data-sa-show="${key}">${opt(def.shows,show[0])}</select></label>`:''}`+
+    `<label>${T('الترتيب حسب')} <select data-sa-sort="${key}">${opt(def.sorts,so[0])}</select></label>`+
+    `<span class="g4-muted">${T('عدد العملاء')}: <b data-sa-tn="${key}">${list.length}</b></span>`+
+    `${canX()&&list.length?`<button type="button" class="btn alt" data-sa-x="${key}">${T('تصدير Excel')}</button>`:''}</div>`+
+    `<div class="tablewrap"><table data-sa-t="${key}"><thead><tr><th>${T('العميل')}</th>${def.cols.map(c=>`<th>${T(c[0])}</th>`).join('')}<th></th></tr></thead><tbody>${
+      list.map((x,i)=>`<tr data-sa-code="${esc(x.code)}"><td>${custCell(x)}</td>${def.cols.map(c=>`<td${c[3]?' class="g4sa-n"':''}>${c[1](x)}</td>`).join('')}`+
+        `<td><button type="button" class="g4-link" data-sa-trec="${key}" data-i="${i}">${T('السجلات')}</button></td></tr>`).join('')
+      ||`<tr><td colspan="${def.cols.length+2}">${T('لا يوجد عملاء.')}</td></tr>`}</tbody></table></div>`}
+function wireTable(el,key,def,R,tab){const s=TBL[key];
+  const so=el.querySelector(`[data-sa-sort="${key}"]`);if(so)so.onchange=()=>{s.sort=so.value;render(el,tab)};
+  const sh=el.querySelector(`[data-sa-show="${key}"]`);if(sh)sh.onchange=()=>{s.show=sh.value;render(el,tab)};
+  el.querySelectorAll(`[data-sa-trec="${key}"]`).forEach(b=>b.onclick=()=>{const x=(LISTS[key]||[])[+b.dataset.i];if(!x)return;
+    G4.drill(x.name+' ('+x.code+') · '+R.month,(def.items||SA.customerItems)(x),{showTotal:false,note:def.note?def.note(x):purchaseTxt(x)+' · '+T(SA.COLLECTION[x.collection.status])})});
+  const xb=el.querySelector(`[data-sa-x="${key}"]`);
+  if(xb)xb.onclick=()=>{const show=def.shows&&(def.shows.find(x=>x[0]===s.show)||def.shows[0]);
+    G4.xlsx(`Smart_Analytics_${key}_customers_${R.month}.xlsx`,[T('العميل'),T('الكود'),...def.cols.map(c=>T(c[0]))],(LISTS[key]||[]).map(x=>[x.name,x.code,...def.cols.map(c=>c[2](x))]),
+      {sheet:T(def.title),textCols:[1],summary:[[T('القائمة'),T(def.title)],...(show?[[T('العرض'),T(show[1])]]:[]),[T('الترتيب حسب'),T((def.sorts.find(x=>x[0]===s.sort)||def.sorts[0])[1])],...filterMeta(R)]})}}
+const drillBtn=(attr,kind,code,val)=>`<button type="button" class="g4-link" ${attr}="${kind}" data-sa-code="${esc(code)}">${val}</button>`;
+
+// ---- «تحليل المبيعات»
+const clsTxt=x=>{const p=x.purchase;if(p.bought)return T('اشترى');
+  if(p.cls==='REVIEW')return T('يحتاج مراجعة')+(p.why.length?' · '+p.why.map(k=>T(G4.mc&&G4.mc.REASON&&G4.mc.REASON[k]||k)).join('، '):'');
+  return T(p.cls==='OUT'?'خارج القاعدة النشطة':'نشط ولم يشترِ')};
+const srcTxt=x=>x.purchase.bought?T(x.purchase.statementOnly?'كشف Outstanding فقط':x.purchase.valuePartial?'يومية + كشف':'المبيعات اليومية'):'';
+const CLASSES=[['bought','اشترى في الشهر',x=>x.purchase.bought],['activeNotBought','نشط ولم يشترِ',x=>x.purchase.cls==='TARGET'],
+  ['review','يحتاج مراجعة',x=>x.purchase.cls==='REVIEW'],['outside','خارج القاعدة النشطة',x=>x.purchase.cls==='OUT']];
+const SALES_T={title:'عملاء الشهر',
+  shows:[...CLASSES.map(c=>[c[0],c[1],c[2]]),['all','كل عملاء النطاق',()=>true]],
+  sorts:[['value','قيمة المبيعات (الأعلى أولًا)',by(x=>x.purchase.bought?x.purchase.value:null,true)],['invoices','عدد الفواتير (الأعلى أولًا)',by(x=>x.purchase.bought?x.purchase.invoices:null,true)],
+    ['last','آخر شراء في الشهر (الأحدث أولًا)',by(x=>x.purchase.last||null,true)],['rep','المندوب',byRep],['name','اسم العميل',byName]],
+  cols:[repCol,['التصنيف',x=>esc(clsTxt(x)),clsTxt],['عدد الفواتير',x=>x.purchase.bought?String(x.purchase.invoices):'—',x=>x.purchase.bought?x.purchase.invoices:'',1],
+    ['قيمة المبيعات (يومية)',x=>x.purchase.bought?money(x.purchase.value):'—',x=>x.purchase.bought?(x.purchase.value==null?NA():x.purchase.value):'',1],
+    ['مصدر الشراء',x=>x.purchase.bought?esc(srcTxt(x)):'—',srcTxt],['آخر شراء في الشهر',x=>esc(x.purchase.last||'—'),x=>x.purchase.last||'',1]]};
+const SALES_LBL={net:'صافي المبيعات (رسمي)',invoices:'قيمة الفواتير',cancellations:'الإلغاءات',returns:'المرتجعات'};
+function salesSummary(R,t,o,rr){return [[T('صافي المبيعات (رسمي)'),t.net],[T('قيمة الفواتير'),t.invoices],[T('عدد الفواتير'),t.count],[T('الإلغاءات'),t.cancellations],[T('المرتجعات'),t.returns],
+  [T('اشترى في الشهر'),o.buyers.total],[T('منهم بالمبيعات اليومية'),o.buyers.daily],[T('كشف Outstanding فقط'),o.buyers.statementOnly],
+  [T('نشط ولم يشترِ'),o.activeNotBought],[T('يحتاج مراجعة'),o.review],[T('خارج القاعدة النشطة'),o.outside],
+  ...rr.map(g=>[T('يحتاج مراجعة')+' · '+(g.label?T(g.label):T('بدون سبب مسجل')),g.count])]}
+function salesHtml(R){const t=SA.salesTotals(R),o=R.totals,rr=SA.reviewReasons(R);
+  const cards=[card('net',SALES_LBL.net,G4.fmt(t.net),`${T('قيمة الفواتير')} − ${T('الإلغاءات')} − ${T('المرتجعات')}`,{act:1}),
+    card('invoices','قيمة الفواتير',G4.fmt(t.invoices),`${T('عدد الفواتير')}: ${t.count}`,{act:1}),
+    card('cancellations','الإلغاءات',G4.fmt(t.cancellations),'',{act:1}),card('returns','المرتجعات',G4.fmt(t.returns),'',{act:1})].join('');
+  const classes=[card('bought','اشترى في الشهر',String(o.buyers.total),`${T('منهم بالمبيعات اليومية')}: ${o.buyers.daily} · ${T('كشف Outstanding فقط')}: ${o.buyers.statementOnly}`,{act:1}),
+    card('activeNotBought','نشط ولم يشترِ',String(o.activeNotBought),'',{act:1}),card('review','يحتاج مراجعة',String(o.review),'',{act:1,cls:o.review?'warn':''}),
+    card('outside','خارج القاعدة النشطة',String(o.outside),'',{act:1})].join('');
+  const reasons=rr.length?`<h3>${T('أسباب «يحتاج مراجعة»')}</h3><p class="g4-muted">${T('العميل قد يكون له أكثر من سبب.')}</p><div class="tablewrap"><table data-sa-why-t><thead><tr><th>${T('السبب')}</th><th>${T('عدد العملاء')}</th></tr></thead><tbody>${
+    rr.map((g,i)=>`<tr><td>${esc(g.label?T(g.label):T('بدون سبب مسجل'))}</td><td><button type="button" class="g4-link" data-sa-why="${i}">${g.count}</button></td></tr>`).join('')}</tbody></table></div>`:'';
+  const cell=(k,r)=>drillBtn('data-sa-sd',k,r.code,G4.fmt(r.sales[k]));
+  const reps=`<h3>${T('مبيعات المناديب')}</h3>${!isRep()&&R.reps.length>1?`<p class="g4-muted">${T('اضغط على اسم المندوب لاختياره في كل التبويبات.')}</p>`:''}<div class="tablewrap"><table data-sa-sreps><thead><tr><th>${T('المندوب')}</th><th>${T('عدد الفواتير')}</th><th>${T('قيمة الفواتير')}</th><th>${T('الإلغاءات')}</th><th>${T('المرتجعات')}</th><th>${T('صافي المبيعات')}</th><th>${T('المشترون')}</th></tr></thead><tbody>${
+    R.reps.map(r=>`<tr data-sa-rep-row="${esc(r.code)}"><td>${repLink(r)}${inactive(r)}</td><td data-sa-c="count">${r.sales.count}</td><td data-sa-c="invoices">${cell('invoices',r)}</td><td data-sa-c="cancellations">${cell('cancellations',r)}</td>`+
+      `<td data-sa-c="returns">${cell('returns',r)}</td><td data-sa-c="net">${cell('net',r)}</td><td data-sa-c="buyers">${drillBtn('data-sa-sd','buyers',r.code,r.buyers.total)} <small>(${T('منهم يومي')} ${r.buyers.daily})</small></td></tr>`).join('')||empty(7)}${
+    R.reps.length>1?`<tr class="g4sa-tot" data-sa-rep-total><td>${T('الإجمالي')}</td><td data-sa-c="count">${t.count}</td><td data-sa-c="invoices">${G4.fmt(t.invoices)}</td><td data-sa-c="cancellations">${G4.fmt(t.cancellations)}</td><td data-sa-c="returns">${G4.fmt(t.returns)}</td><td data-sa-c="net">${G4.fmt(t.net)}</td><td data-sa-c="buyers">${o.buyers.total} <small>(${T('منهم يومي')} ${o.buyers.daily})</small></td></tr>`:''}</tbody></table></div>`;
+  const acts=canX()?`<div class="g4-actions"><button type="button" class="btn alt" data-sa-x="salesTab">${T('تصدير Excel')}</button><button type="button" class="btn alt" data-sa-p="salesTab">PDF</button></div>`:'';
+  return `<div class="g4-grid g4sa-cards" data-sa-cards>${cards}</div><h3>${T('تصنيف العملاء في الشهر')}</h3><div class="g4-grid g4sa-cards" data-sa-classes>${classes}</div>${reasons}${reps}`+
+    `<h3>${T('عملاء الشهر')}</h3>${tableHtml('sales',SALES_T,R.customers)}${acts}`}
+function wireSales(el,R,tab){const t=SA.salesTotals(R),rr=SA.reviewReasons(R);
+  const NOTE={cancellations:T('قيود الإلغاء مسجلة بالسالب.'),net:T('المرتجعات معروضة بالسالب لأنها تُطرح من الصافي.')};
+  const dr=(k,c)=>G4.drill(T(SALES_LBL[k])+(c?' · '+repName(c):'')+' · '+R.month,SA.salesRecords(R,c)[k],NOTE[k]?{note:NOTE[k]}:{});
+  const CL=Object.fromEntries(CLASSES.map(c=>[c[0],c]));
+  el.querySelectorAll('[data-sa-act]').forEach(b=>b.onclick=()=>{const k=b.dataset.saAct;if(SALES_LBL[k])dr(k,'');else if(CL[k])listOf(R,T(CL[k][1]),CL[k][2])});
+  el.querySelectorAll('[data-sa-sd]').forEach(b=>b.onclick=()=>{const k=b.dataset.saSd,c=b.dataset.saCode;if(!R.reps.some(r=>r.code===c))return;
+    if(SALES_LBL[k])dr(k,c);else if(k==='buyers')listOf(R,T('العملاء المشترون')+' · '+repName(c),x=>x.rep===c&&x.purchase.bought)});
+  el.querySelectorAll('[data-sa-why]').forEach(b=>b.onclick=()=>{const g=rr[+b.dataset.saWhy];if(!g)return;const set=new Set(g.codes);
+    listOf(R,T('يحتاج مراجعة')+' · '+(g.label?T(g.label):T('بدون سبب مسجل')),x=>set.has(x.code))});
+  wireRepLinks(el,tab);wireTable(el,'sales',SALES_T,R,tab);
+  const head=[T('المندوب'),T('عدد الفواتير'),T('قيمة الفواتير'),T('الإلغاءات'),T('المرتجعات'),T('صافي المبيعات'),T('المشترون'),T('منهم بالمبيعات اليومية')];
+  const rows=R.reps.map(r=>[repName(r.code),r.sales.count,r.sales.invoices,r.sales.cancellations,r.sales.returns,r.sales.net,r.buyers.total,r.buyers.daily]);
+  if(R.reps.length>1)rows.push([T('الإجمالي'),t.count,t.invoices,t.cancellations,t.returns,t.net,R.totals.buyers.total,R.totals.buyers.daily]);
+  const sum=salesSummary(R,t,R.totals,rr);
+  const xb=el.querySelector('[data-sa-x="salesTab"]');if(xb)xb.onclick=()=>G4.xlsx(`Smart_Analytics_sales_${R.month}.xlsx`,head,rows,{sheet:T('مبيعات المناديب'),summary:[...filterMeta(R),...sum]});
+  const pb=el.querySelector('[data-sa-p="salesTab"]');if(pb)pb.onclick=()=>G4.printTable(T('تحليل المبيعات')+' · '+R.month,[T('المؤشر'),T('القيمة')],sum,filterMeta(R))}
+
+// ---- «تحليل التحصيل»
+const AGES=[['d30','0–30 يوم'],['d60','31–60 يوم'],['d90','61–90 يوم'],['d90p','أكثر من 90 يوم']];
+const NC_T={title:'عليهم رصيد مستحق ولم يُحصّل منهم',
+  sorts:[['balance','الرصيد (الأعلى أولًا)',by(x=>x.collection.balanceKnown?x.collection.balance:null,true)],['oldest','أقدم دين مفتوح أولًا',by(x=>x.collection.aging&&x.collection.aging.oldestDue||null)],
+    ['rep','المندوب',byRep],['name','اسم العميل',byName]],
+  cols:[repCol,['الرصيد',x=>x.collection.balanceKnown?G4.fmt(x.collection.balance):NA(),x=>x.collection.balanceKnown?x.collection.balance:NA(),1],
+    ['الفواتير المفتوحة',x=>x.collection.aging?G4.fmt(x.collection.aging.open):NA(),x=>x.collection.aging?x.collection.aging.open:NA(),1],
+    ...AGES.map(([k,l])=>[l,x=>x.collection.aging?G4.fmt(x.collection.aging[k]):NA(),x=>x.collection.aging?x.collection.aging[k]:NA(),1]),
+    ['آخر تحصيل',x=>esc(x.last.collection||T('لا يوجد سجل')),x=>x.last.collection||T('لا يوجد سجل'),1]]};
+const COL_T={title:'حصّلنا منهم',
+  sorts:[['amount','المبلغ (الأعلى أولًا)',by(x=>x.collection.amount,true)],['date','آخر تحصيل في الشهر (الأحدث أولًا)',by(x=>x.collection.lastInMonth||null,true)],['rep','المندوب',byRep],['name','اسم العميل',byName]],
+  cols:[repCol,['عدد التحصيلات',x=>String(x.collection.count),x=>x.collection.count,1],['المحصّل في الشهر',x=>G4.fmt(x.collection.amount),x=>x.collection.amount,1],
+    ['آخر تحصيل في الشهر',x=>esc(x.collection.lastInMonth||'—'),x=>x.collection.lastInMonth||'',1],['حالة التحصيل',x=>esc(T(SA.COLLECTION[x.collection.status])),x=>T(SA.COLLECTION[x.collection.status])]]};
+function collectionSummary(R,t){return [[T('المحصّل'),t.collected],[T('المستحق أول الشهر'),t.dueAtStart],[T('يستحق خلال الشهر'),t.dueInPeriod],[T('المستحق'),t.due],[T('نسبة التحصيل'),pctTxt(t.pct)],
+  [T('المتأخر'),t.overdue],[T('عدد الفواتير المتأخرة'),t.overdueCount],...Object.keys(SA.COLLECTION).map(k=>[T(SA.COLLECTION[k]),R.totals.collection[k]||0])]}
+function collectionHtml(R){const t=SA.collectionTotals(R),o=R.totals;
+  const cards=[card('collected','المحصّل',G4.fmt(t.collected),'',{act:1}),
+    card('due','المستحق',G4.fmt(t.due),`${T('أول الشهر')}: ${G4.fmt(t.dueAtStart)} · ${T('خلال الشهر')}: ${G4.fmt(t.dueInPeriod)}`,{act:1}),
+    card('collectionPct','نسبة التحصيل',pctTxt(t.pct),''),
+    card('overdue','المتأخر',G4.fmt(t.overdue),`${T('عدد الفواتير المتأخرة')}: ${t.overdueCount}`,{act:1,cls:t.overdue>EPS?'warn':''})].join('');
+  const states=`<h3>${T('حالة التحصيل للعملاء')}</h3><div class="tablewrap"><table data-sa-cstates><thead><tr><th>${T('حالة التحصيل')}</th><th>${T('عدد العملاء')}</th></tr></thead><tbody>${
+    Object.keys(SA.COLLECTION).map(k=>`<tr data-sa-cstate-row="${k}"><td>${esc(T(SA.COLLECTION[k]))}</td><td>${o.collection[k]?`<button type="button" class="g4-link" data-sa-cs="${k}">${o.collection[k]}</button>`:'0'}</td></tr>`).join('')}
+    <tr class="g4sa-tot"><td>${T('الإجمالي')}</td><td data-sa-cstates-total>${Object.values(o.collection).reduce((a,n)=>a+n,0)}</td></tr></tbody></table></div>`;
+  const cell=(k,r,v)=>drillBtn('data-sa-cd',k,r.code,G4.fmt(v));
+  const reps=`<h3>${T('تحصيل المناديب')}</h3>${!isRep()&&R.reps.length>1?`<p class="g4-muted">${T('اضغط على اسم المندوب لاختياره في كل التبويبات.')}</p>`:''}<div class="tablewrap"><table data-sa-creps><thead><tr><th>${T('المندوب')}</th><th>${T('المحصّل')}</th><th>${T('المستحق أول الشهر')}</th><th>${T('يستحق خلال الشهر')}</th><th>${T('المستحق')}</th><th>${T('نسبة التحصيل')}</th><th>${T('المتأخر')}</th></tr></thead><tbody>${
+    R.reps.map(r=>{const c=r.collection;return `<tr data-sa-rep-row="${esc(r.code)}"><td>${repLink(r)}${inactive(r)}</td><td data-sa-c="collected">${cell('collected',r,c.collected)}</td><td data-sa-c="dueAtStart">${G4.fmt(c.dueAtStart)}</td>`+
+      `<td data-sa-c="dueInPeriod">${G4.fmt(c.dueInPeriod)}</td><td data-sa-c="due">${cell('due',r,c.due)}</td><td data-sa-c="pct">${pctTxt(c.pct)}</td><td data-sa-c="overdue">${cell('overdue',r,c.overdue)}</td></tr>`}).join('')||empty(7)}${
+    R.reps.length>1?`<tr class="g4sa-tot" data-sa-rep-total><td>${T('الإجمالي')}</td><td data-sa-c="collected">${G4.fmt(t.collected)}</td><td data-sa-c="dueAtStart">${G4.fmt(t.dueAtStart)}</td><td data-sa-c="dueInPeriod">${G4.fmt(t.dueInPeriod)}</td><td data-sa-c="due">${G4.fmt(t.due)}</td><td data-sa-c="pct">${pctTxt(t.pct)}</td><td data-sa-c="overdue">${G4.fmt(t.overdue)}</td></tr>`:''}</tbody></table></div>`;
+  const acts=canX()?`<div class="g4-actions"><button type="button" class="btn alt" data-sa-x="collectionTab">${T('تصدير Excel')}</button><button type="button" class="btn alt" data-sa-p="collectionTab">PDF</button></div>`:'';
+  return `<p class="g4sa-note" data-sa-note="due">${T('مستحق = من تاريخ الفاتورة، لعدم وجود شروط سداد في البيانات.')}</p><div class="g4-grid g4sa-cards" data-sa-cards>${cards}</div>${states}${reps}`+
+    `<h3>${T('عليهم رصيد مستحق ولم يُحصّل منهم')}</h3>${tableHtml('notCollected',NC_T,R.customers.filter(x=>x.collection.status==='notCollected'))}`+
+    `<h3>${T('حصّلنا منهم')}</h3>${tableHtml('collected',COL_T,R.customers.filter(x=>x.collection.collected))}${acts}`}
+function wireCollection(el,R,tab){const t=SA.collectionTotals(R);
+  const SRC={collected:['المحصّل','collection.collected'],due:['المستحق','collection.due'],overdue:['المتأخر','collection.overdue']};
+  const dr=(k,c)=>G4.drill(T(SRC[k][0])+(c?' · '+repName(c):'')+' · '+R.month,srcOf(R,SRC[k][1],c));
+  el.querySelectorAll('[data-sa-act]').forEach(b=>b.onclick=()=>{const k=b.dataset.saAct;if(SRC[k])dr(k,'')});
+  el.querySelectorAll('[data-sa-cd]').forEach(b=>b.onclick=()=>{const k=b.dataset.saCd,c=b.dataset.saCode;if(SRC[k]&&R.reps.some(r=>r.code===c))dr(k,c)});
+  el.querySelectorAll('[data-sa-cs]').forEach(b=>b.onclick=()=>{const k=b.dataset.saCs;if(SA.COLLECTION[k])listOf(R,T(SA.COLLECTION[k]),x=>x.collection.status===k)});
+  wireRepLinks(el,tab);wireTable(el,'notCollected',NC_T,R,tab);wireTable(el,'collected',COL_T,R,tab);
+  const head=[T('المندوب'),T('المحصّل'),T('المستحق أول الشهر'),T('يستحق خلال الشهر'),T('المستحق'),T('نسبة التحصيل'),T('المتأخر'),T('عدد الفواتير المتأخرة')];
+  const rows=R.reps.map(r=>{const c=r.collection;return [repName(r.code),c.collected,c.dueAtStart,c.dueInPeriod,c.due,pctTxt(c.pct),c.overdue,c.overdueCount]});
+  if(R.reps.length>1)rows.push([T('الإجمالي'),t.collected,t.dueAtStart,t.dueInPeriod,t.due,pctTxt(t.pct),t.overdue,t.overdueCount]);
+  const sum=collectionSummary(R,t);
+  const xb=el.querySelector('[data-sa-x="collectionTab"]');if(xb)xb.onclick=()=>G4.xlsx(`Smart_Analytics_collection_${R.month}.xlsx`,head,rows,{sheet:T('تحصيل المناديب'),summary:[...filterMeta(R),...sum]});
+  const pb=el.querySelector('[data-sa-p="collectionTab"]');if(pb)pb.onclick=()=>G4.printTable(T('تحليل التحصيل')+' · '+R.month,[T('المؤشر'),T('القيمة')],sum,filterMeta(R))}
+
+// ---- «تحليل الزيارات»
+const VIS_LBL={total:'عدد الزيارات',positive:'زيارات إيجابية',negative:'زيارات سلبية',pending:'زيارات معلّقة'};
+const VISITS_T={title:'العملاء والزيارات',
+  shows:[...SA.VISIT_LISTS.map(([k,l,f])=>[k,l,f]),['all','كل عملاء النطاق',()=>true]],
+  sorts:[['rep','المندوب',byRep],['visits','عدد الزيارات (الأكثر أولًا)',by(x=>x.visits.count||null,true)],['lastVisit','آخر زيارة (الأحدث أولًا)',by(x=>x.last.visit||null,true)],['name','اسم العميل',byName]],
+  cols:[repCol,['التصنيف',x=>esc(clsTxt(x)),clsTxt],['زيارات الشهر',x=>String(x.visits.count),x=>x.visits.count,1],
+    ...[['positive','إيجابية'],['negative','سلبية'],['pending','معلّقة']].map(([k,l])=>[l,x=>String(x.visits.results[k]),x=>x.visits.results[k],1]),
+    ['آخر زيارة',x=>esc(x.last.visit||T('لا يوجد سجل')),x=>x.last.visit||T('لا يوجد سجل'),1]]};
+function visitsSummary(R,t){return [[T('عدد الزيارات'),t.total],[T('زيارات إيجابية'),t.positive],[T('زيارات سلبية'),t.negative],[T('زيارات معلّقة'),t.pending],
+  [T('نسبة الزيارات الإيجابية'),pctTxt(t.positivePct)],[T('عملاء اتزاروا'),t.visited+' / '+t.customers],[T('التغطية'),pctTxt(t.coverage)],
+  ...SA.VISIT_LISTS.map(([k,l])=>[T(l),t.lists[k]])]}
+function visitsHtml(R){const t=SA.visitTotals(R);
+  const cards=[card('total',VIS_LBL.total,String(t.total),`${T('نسبة الزيارات الإيجابية')}: ${pctTxt(t.positivePct)}`,{act:1}),
+    card('positive',VIS_LBL.positive,String(t.positive),'',{act:1}),card('negative',VIS_LBL.negative,String(t.negative),'',{act:1}),
+    card('pending',VIS_LBL.pending,String(t.pending),'',{act:1,cls:t.pending?'warn':''}),
+    card('coverage','التغطية',pctTxt(t.coverage),`${T('عملاء اتزاروا')}: ${t.visited} / ${t.customers}`)].join('');
+  const lists=SA.VISIT_LISTS.map(([k,l])=>card(k,l,String(t.lists[k]),'',{act:1})).join('');
+  const d=(k,r,v)=>drillBtn('data-sa-vd',k,r.code,v);
+  const reps=`<h3>${T('زيارات المناديب')}</h3>${!isRep()&&R.reps.length>1?`<p class="g4-muted">${T('اضغط على اسم المندوب لاختياره في كل التبويبات.')}</p>`:''}<div class="tablewrap"><table data-sa-vreps><thead><tr><th>${T('المندوب')}</th><th>${T('عملاء المندوب')}</th><th>${T('اتزاروا')}</th><th>${T('لم تتم زيارتهم')}</th><th>${T('التغطية')}</th><th>${T('عدد الزيارات')}</th><th>${T('إيجابية')}</th><th>${T('سلبية')}</th><th>${T('معلّقة')}</th><th>${T('نسبة الزيارات الإيجابية')}</th></tr></thead><tbody>${
+    R.reps.map(r=>{const v=r.visits;return `<tr data-sa-rep-row="${esc(r.code)}"><td>${repLink(r)}${inactive(r)}</td><td data-sa-c="customers">${r.customers}</td><td data-sa-c="visited">${d('visited',r,v.visitedCustomers)}</td>`+
+      `<td data-sa-c="notVisited">${d('notVisited',r,v.notVisited)}</td><td data-sa-c="coverage">${pctTxt(v.coverageCustomers)}</td><td data-sa-c="total">${d('total',r,v.total)}</td><td data-sa-c="positive">${d('positive',r,v.positive)}</td>`+
+      `<td data-sa-c="negative">${d('negative',r,v.negative)}</td><td data-sa-c="pending">${d('pending',r,v.pending)}</td><td data-sa-c="positivePct">${pctTxt(v.positivePct)}</td></tr>`}).join('')||empty(10)}${
+    R.reps.length>1?`<tr class="g4sa-tot" data-sa-rep-total><td>${T('الإجمالي')}</td><td data-sa-c="customers">${t.customers}</td><td data-sa-c="visited">${t.visited}</td><td data-sa-c="notVisited">${t.customers-t.visited}</td><td data-sa-c="coverage">${pctTxt(t.coverage)}</td>`+
+      `<td data-sa-c="total">${t.total}</td><td data-sa-c="positive">${t.positive}</td><td data-sa-c="negative">${t.negative}</td><td data-sa-c="pending">${t.pending}</td><td data-sa-c="positivePct">${pctTxt(t.positivePct)}</td></tr>`:''}</tbody></table></div>`;
+  const acts=canX()?`<div class="g4-actions"><button type="button" class="btn alt" data-sa-x="visitsTab">${T('تصدير Excel')}</button><button type="button" class="btn alt" data-sa-p="visitsTab">PDF</button></div>`:'';
+  return `<p class="g4sa-note" data-sa-note="notVisited">${T('لم تتم زيارته = بدون زيارة مسجلة في الشهر؛ هذا ليس قياسًا على أيام خطة الرود.')}</p><div class="g4-grid g4sa-cards g4sa-5" data-sa-cards>${cards}</div>`+
+    `<h3>${T('العملاء حسب الزيارة والشراء')}</h3><div class="g4-grid g4sa-cards" data-sa-classes>${lists}</div>${reps}<h3>${T('العملاء والزيارات')}</h3>${tableHtml('visits',VISITS_T,R.customers)}${acts}`}
+function wireVisits(el,R,tab){const t=SA.visitTotals(R);
+  const dr=(k,c)=>G4.drill(T(VIS_LBL[k])+(c?' · '+repName(c):'')+' · '+R.month,SA.visitRecords(R,c)[k],{showTotal:false});
+  const LS=Object.fromEntries(SA.VISIT_LISTS.map(x=>[x[0],x]));
+  el.querySelectorAll('[data-sa-act]').forEach(b=>b.onclick=()=>{const k=b.dataset.saAct;if(VIS_LBL[k])dr(k,'');else if(LS[k])listOf(R,T(LS[k][1]),LS[k][2])});
+  el.querySelectorAll('[data-sa-vd]').forEach(b=>b.onclick=()=>{const k=b.dataset.saVd,c=b.dataset.saCode;if(!R.reps.some(r=>r.code===c))return;
+    if(VIS_LBL[k])dr(k,c);else if(LS[k])listOf(R,T(LS[k][1])+' · '+repName(c),x=>x.rep===c&&LS[k][2](x))});
+  wireRepLinks(el,tab);wireTable(el,'visits',VISITS_T,R,tab);
+  const head=[T('المندوب'),T('عملاء المندوب'),T('اتزاروا'),T('لم تتم زيارتهم'),T('التغطية'),T('عدد الزيارات'),T('إيجابية'),T('سلبية'),T('معلّقة'),T('نسبة الزيارات الإيجابية')];
+  const rows=R.reps.map(r=>{const v=r.visits;return [repName(r.code),r.customers,v.visitedCustomers,v.notVisited,pctTxt(v.coverageCustomers),v.total,v.positive,v.negative,v.pending,pctTxt(v.positivePct)]});
+  if(R.reps.length>1)rows.push([T('الإجمالي'),t.customers,t.visited,t.customers-t.visited,pctTxt(t.coverage),t.total,t.positive,t.negative,t.pending,pctTxt(t.positivePct)]);
+  const sum=visitsSummary(R,t);
+  const xb=el.querySelector('[data-sa-x="visitsTab"]');if(xb)xb.onclick=()=>G4.xlsx(`Smart_Analytics_visits_${R.month}.xlsx`,head,rows,{sheet:T('زيارات المناديب'),summary:[...filterMeta(R),...sum]});
+  const pb=el.querySelector('[data-sa-p="visitsTab"]');if(pb)pb.onclick=()=>G4.printTable(T('تحليل الزيارات')+' · '+R.month,[T('المؤشر'),T('القيمة')],sum,filterMeta(R))}
+
+// ---- «فرص البيع»: filter by reason, order chosen by the user (default: representative, then name – no ranking)
+const oppLabel=(k,R)=>{const o=SA.OPP.find(y=>y[0]===k);return T(o?o[1]:k)+(R.historyShort&&SA.OPP_HISTORY.includes(k)?' ('+T('بيانات أقل من 3 أشهر')+')':'')};
+// the table cell: every row is «active, did not buy» – the cell names the other reasons (or that one alone when there is none),
+// with the D9 mark once when «stopped» / «declining» is among them
+const oppTxt=(x,R)=>{const ks=SA.oppReasons(x).filter(k=>k!=='activeNotBought');if(!ks.length)return T('نشط ولم يشترِ هذا الشهر');
+  return ks.map(k=>T(SA.OPP.find(y=>y[0]===k)[1])).join('، ')+(R.historyShort&&ks.some(k=>SA.OPP_HISTORY.includes(k))?' – '+T('بيانات أقل من 3 أشهر'):'')};
+const oppDef=R=>({title:'فرص البيع',
+  shows:SA.OPP.map(([k,l,f])=>[k,k==='activeNotBought'?'كل الفرص (نشط ولم يشترِ)':l,f]),
+  sorts:[['rep','المندوب',byRep],['balance','الرصيد (الأعلى أولًا)',by(x=>x.collection.balanceKnown?x.collection.balance:null,true)],
+    ['last','آخر شراء (الأحدث أولًا)',by(x=>x.last.purchase||null,true)],['name','اسم العميل',byName]],
+  cols:[repCol,['أسباب الظهور',x=>esc(oppTxt(x,R)),x=>oppTxt(x,R)],['آخر شراء',x=>esc(x.last.purchase||T('لا يوجد سجل')),x=>x.last.purchase||T('لا يوجد سجل'),1],
+    ['الرصيد',x=>x.collection.balanceKnown?G4.fmt(x.collection.balance):NA(),x=>x.collection.balanceKnown?x.collection.balance:NA(),1],
+    ['زيارات الشهر',x=>String(x.visits.count),x=>x.visits.count,1],['المحصّل في الشهر',x=>x.collection.collected?G4.fmt(x.collection.amount):'—',x=>x.collection.collected?x.collection.amount:'',1]],
+  items:x=>SA.oppItems(x,R),note:x=>oppTxt(x,R)});
+function oppSummary(R,O){return [[T('فرص البيع (نشط ولم يشترِ)'),O.total],...SA.OPP.slice(1).map(([k])=>[oppLabel(k,R),O.counts[k]])]}
+function oppHtml(R){const O=SA.opportunities(R);const def=oppDef(R);
+  const cards=[card('activeNotBought','فرص البيع (نشط ولم يشترِ)',String(O.total),'',{act:1}),
+    ...SA.OPP.slice(1).map(([k,l])=>card(k,l,String(O.counts[k]),R.historyShort&&SA.OPP_HISTORY.includes(k)?T('بيانات أقل من 3 أشهر'):'',{act:1,cls:R.historyShort&&SA.OPP_HISTORY.includes(k)?'warn':''}))].join('');
+  const d=(k,r,v)=>v?drillBtn('data-sa-od',k,r.code,v):'0';
+  const reps=`<h3>${T('فرص البيع لكل مندوب')}</h3>${!isRep()&&R.reps.length>1?`<p class="g4-muted">${T('اضغط على اسم المندوب لاختياره في كل التبويبات.')}</p>`:''}<div class="tablewrap"><table data-sa-oreps><thead><tr><th>${T('المندوب')}</th><th>${T('فرص البيع')}</th>${SA.OPP.slice(1).map(([,l])=>`<th>${T(l)}</th>`).join('')}</tr></thead><tbody>${
+    O.reps.map(o=>{const r=R.reps.find(y=>y.code===o.code);return `<tr data-sa-rep-row="${esc(o.code)}"><td>${repLink(r)}${inactive(r)}</td><td data-sa-c="activeNotBought">${d('activeNotBought',r,o.total)}</td>${
+      SA.OPP.slice(1).map(([k])=>`<td data-sa-c="${k}">${d(k,r,o.counts[k])}</td>`).join('')}</tr>`}).join('')||empty(2+SA.OPP.length-1)}${
+    R.reps.length>1?`<tr class="g4sa-tot" data-sa-rep-total><td>${T('الإجمالي')}</td><td data-sa-c="activeNotBought">${O.total}</td>${SA.OPP.slice(1).map(([k])=>`<td data-sa-c="${k}">${O.counts[k]}</td>`).join('')}</tr>`:''}</tbody></table></div>`;
+  const acts=canX()?`<div class="g4-actions"><button type="button" class="btn alt" data-sa-x="oppTab">${T('تصدير Excel')}</button><button type="button" class="btn alt" data-sa-p="oppTab">PDF</button></div>`:'';
+  return `${R.historyShort?`<p class="g4sa-note" data-sa-note="history">${T('السجلات الرسمية تبدأ في 16-11-2026، فـ«توقف عن الشراء» و«مشترياته في تراجع» مبنيان على أقل من 3 أشهر من البيانات.')}</p>`:''}`+
+    `<div class="g4-grid g4sa-cards g4sa-5" data-sa-cards>${cards}</div>${reps}<h3>${T('فرص البيع')}</h3><p class="g4-muted" data-sa-norank>${T('لا يوجد ترتيب أولوية: اختر السبب والترتيب.')}</p>`+
+    `${tableHtml('opp',def,O.rows)}${acts}`}
+function wireOpp(el,R,tab){const O=SA.opportunities(R);const def=oppDef(R);const OP=Object.fromEntries(SA.OPP.map(x=>[x[0],x]));const items={items:def.items};
+  const title=k=>k==='activeNotBought'?T('فرص البيع (نشط ولم يشترِ)'):oppLabel(k,R);
+  el.querySelectorAll('[data-sa-act]').forEach(b=>b.onclick=()=>{const k=b.dataset.saAct;if(OP[k])listOf(R,title(k),x=>isOpp(x)&&OP[k][2](x),items)});
+  el.querySelectorAll('[data-sa-od]').forEach(b=>b.onclick=()=>{const k=b.dataset.saOd,c=b.dataset.saCode;if(!OP[k]||!R.reps.some(r=>r.code===c))return;
+    listOf(R,title(k)+' · '+repName(c),x=>x.rep===c&&isOpp(x)&&OP[k][2](x),items)});
+  wireRepLinks(el,tab);wireTable(el,'opp',def,R,tab);
+  const head=[T('المندوب'),T('فرص البيع'),...SA.OPP.slice(1).map(([k])=>oppLabel(k,R))];
+  const rows=O.reps.map(o=>[repName(o.code),o.total,...SA.OPP.slice(1).map(([k])=>o.counts[k])]);
+  if(R.reps.length>1)rows.push([T('الإجمالي'),O.total,...SA.OPP.slice(1).map(([k])=>O.counts[k])]);
+  const sum=oppSummary(R,O);
+  const xb=el.querySelector('[data-sa-x="oppTab"]');if(xb)xb.onclick=()=>G4.xlsx(`Smart_Analytics_opportunities_${R.month}.xlsx`,head,rows,{sheet:T('فرص البيع لكل مندوب'),summary:[...filterMeta(R),...sum]});
+  const pb=el.querySelector('[data-sa-p="oppTab"]');if(pb)pb.onclick=()=>G4.printTable(T('فرص البيع')+' · '+R.month,[T('المؤشر'),T('القيمة')],sum,filterMeta(R))}
+
+const CONTENT={g4saOverview:{html:overviewHtml,wire:wireOverview},g4saSales:{html:salesHtml,wire:wireSales},g4saCollection:{html:collectionHtml,wire:wireCollection},g4saVisits:{html:visitsHtml,wire:wireVisits},g4saReps:{html:repsHtml,wire:wireReps},g4saOpp:{html:oppHtml,wire:wireOpp}};
+SA.CONTENT_TABS=Object.keys(CONTENT);
+function render(el,tab){
+  const f=SA.filters();const reps=SA.reps({});const C=CONTENT[tab.id];
+  let R=null,scope,body='',shown=false;
+  try{R=SA.compute(f);
+    scope=`${T('الفترة')}: ${esc(R.period.from)} → ${esc(R.period.to)}${R.current?' · '+T('الأرقام حتى اليوم')+' ('+esc(R.asOf)+')':''}${R.future?' · '+T('شهر لم يبدأ بعد'):''}`+
+      ` · ${T('المناديب')}: <b data-sa-n="reps">${R.reps.length}</b> · ${T('عملاء النطاق')}: <b data-sa-n="customers">${R.totals.customers}</b>`+
+      (R.unassigned?` · ${T('بدون مندوب معتمد في النطاق')}: <b data-sa-n="unassigned">${R.unassigned}</b>`:'')}
+  catch(e){G4.logError&&G4.logError(e,'sa:compute');scope=`<span data-sa-error="1">${T('تعذر حساب نطاق البيانات')}</span>`}
+  if(C&&R)try{body=C.html(R);shown=true}catch(e){G4.logError&&G4.logError(e,'sa:render');body=`<p class="g4-st bad" data-sa-error="1">${T('تعذر عرض محتوى التبويب')}</p>`}
+  // the definitions stay right under the title: open on a tab without contents (M1 frame); folded on a tab with contents, so
+  // the figures come first (one tap opens them; every card also says what it counts)
+  el.innerHTML=`<div class="card g4sa" data-sa-tab="${tab.id}"><h2>${esc(G4.lang&&G4.lang()==='en'?tab.en:tab.ar)}</h2>
+    <div class="g4-form g4sa-filters">
+      <div><label>${T('الشهر')}</label><input type="month" data-sa="month" value="${esc(f.month)}"></div>
+      <div><label>${T('المندوب')}</label><select data-sa="rep" ${isRep()?'disabled':''}>${isRep()?'':`<option value="">${T('كل المناديب')}</option>`}${reps.map(r=>`<option value="${esc(r.code)}" ${S(r.code)===S(f.rep)?'selected':''}>${esc(r.name)} (${esc(r.code)})${r.active===false?' – '+T('موقوف'):''}</option>`).join('')}</select></div>
+      <div><label>${T('المنطقة')}</label><select data-sa="region"><option value="">${T('كل المناطق')}</option>${regions().map(r=>`<option value="${esc(r.id)}" ${r.id===f.region?'selected':''}>${esc(r.name)}</option>`).join('')}</select></div>
+    </div>
+    <p class="g4-muted g4sa-scope" data-sa-scope>${scope}</p>
+    <details class="g4sa-defs" ${C?'':'open'}><summary>${T('التعريفات المستخدمة في هذا التبويب')}</summary><ul>${tab.defs.map(k=>`<li data-sa-def="${k}">${esc(T(SA.DEFS[k]))}</li>`).join('')}</ul></details>
+    ${C?`<div class="g4sa-body" data-sa-body>${body}</div>`:`<div class="g4sa-next" data-sa-next>${T('محتوى هذا التبويب (الجداول والقوائم والتفاصيل) يُبنى في مرحلة لاحقة بعد الموافقة عليها. المعروض الآن: الفلاتر المشتركة والتعريفات المعتمدة ونطاق البيانات.')}</div>`}</div>`;
+  el.querySelectorAll('[data-sa]').forEach(i=>i.addEventListener('change',()=>{const k=i.dataset.sa;
+    if(k==='month'&&!MONTH.test(i.value))return;SA.setFilters({[k]:i.value});render(el,tab)}));
+  if(C&&shown&&C.wire)try{C.wire(el,R,tab)}catch(e){G4.logError&&G4.logError(e,'sa:wire')}
+}
+SA.render=render;
+let prev='g4custan';   // the section's pages follow the Reports group in the menu order (the shell sorts them by GROUPS)
+SA.TABS.forEach(tab=>{G4.page(tab.id,{ar:tab.ar,en:tab.en,perm:['reports','view'],after:prev,render:el=>render(el||G4.pageBody(tab.id),tab)});prev=tab.id});
+})();
+</script>
+<script type="text/x-marami-deferred">
 // ===== MARAMI GEN 4.4 – Open Workspace Shell & Hierarchical Navigation =====
 // Transforms MARAMI into a clean, open workspace:
 //  * Compact unified MARAMI header (navy/gold identity) with integrated global search & utility controls
@@ -10385,6 +11209,7 @@ const ICO={
   vis:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>',
   ar:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg>',
   rpt:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><rect x="7" y="10" width="3" height="7" rx=".6"/><rect x="12" y="6" width="3" height="11" rx=".6"/><rect x="17" y="13" width="3" height="4" rx=".6"/></svg>',
+  sa:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 4-5"/><path d="M19 3v4"/><path d="M17 5h4"/></svg>',   /* GEN 4.5 (sa1) */
   team:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15a5 5 0 1 0 0-10 5 5 0 0 0 0 10Z"/><path d="M8.21 13.89 7 22l5-3 5 3-1.21-8.12"/></svg>',
   dc:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/></svg>',
   bak:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>',
@@ -10403,6 +11228,7 @@ const GROUPS=[
   {id:'ar',    tier:'primary',   ar:'المديونيات والاستهداف',    short:'المديونيات', pages:['g4ar','debts']},
   // Secondary — management, performance & data governance
   {id:'rpt',   tier:'secondary', ar:'التقارير والتحليلات',      short:'التقارير',   pages:['g4reports','g4kpi','reports','g4custan','engineering']},   /* GEN 4.5 (P5): KPI registry */
+  {id:'sa',    tier:'secondary', ar:'التحليل الذكي',            short:'التحليل',    pages:['g4saOverview','g4saSales','g4saCollection','g4saVisits','g4saReps','g4saOpp']},   /* GEN 4.5 (sa1): Smart Analytics */
   {id:'team',  tier:'secondary', ar:'المناديب والأهداف',        short:'المناديب',   pages:['g4targets','g4org','g4score']},
   {id:'dc',    tier:'secondary', ar:'البيانات والاعتماد',       short:'البيانات',   pages:['g4dc','approvals']},
   // System — visually separated administration & backups
@@ -10417,6 +11243,7 @@ const SUB_LABELS={
   g4visits:'سجل الزيارات',visits:'خطة الزيارات اليومية',
   g4ar:'المديونيات والاستهداف',debts:'الفواتير المفتوحة',
   g4reports:'مركز التقارير',g4kpi:'سجل المؤشرات',reports:'تحليل النمو والأداء',g4custan:'تصنيف العملاء',engineering:'تقرير التطوير',
+  g4saOverview:'ملخص الشهر',g4saSales:'تحليل المبيعات',g4saCollection:'تحليل التحصيل',g4saVisits:'تحليل الزيارات',g4saReps:'أداء المناديب',g4saOpp:'فرص البيع',
   g4targets:'الأهداف',g4org:'المناديب والمناطق',g4score:'تقييم الأداء',
   g4dc:'مركز البيانات والاستيراد',approvals:'مركز الاعتماد',
   backup:'النسخ الاحتياطي',sync:'المزامنة والأجهزة',
